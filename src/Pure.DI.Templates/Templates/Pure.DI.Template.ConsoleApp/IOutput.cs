@@ -1,4 +1,4 @@
-namespace _PureDIProjectName_;
+namespace $(namespaceName);
 
 /// <summary>
 /// Abstracts a text output sink so that consumers do not depend on the console directly.

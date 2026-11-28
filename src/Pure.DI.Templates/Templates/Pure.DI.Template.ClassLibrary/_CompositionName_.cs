@@ -1,3 +1,12 @@
+#if (invalidCompositionName)
+#error The composition name is not usable as a C# type name: it must start with a letter or an underscore and contain only letters, digits and underscores. Choose another name, for example 'Composition'.
+#endif
+#if (keywordCompositionName)
+#error The composition name is a C# keyword and cannot be used as a type name. Choose another name, for example 'Composition'.
+#endif
+#if (keywordNamespace)
+#error A segment of the namespace is a C# keyword and cannot be used as a namespace. Pass another namespace with '--namespace' or choose another project name.
+#endif
 #if (compositionName == 'IInput')
 #error The composition name 'IInput' is not usable: the template already declares a type with that name. Choose another name, for example 'Composition'.
 #endif
@@ -9,7 +18,7 @@
 #endif
 using Pure.DI;
 
-namespace _PureDIProjectName_;
+namespace $(namespaceName);
 
 /// <summary>
 /// The library composition root. Declared with <see cref="CompositionKind.Global"/>, its bindings are shared with

@@ -597,6 +597,18 @@ dotnet new dilib -o ./SampleLib
 
 Both templates accept the target framework and the Pure.DI version, for example `dotnet new di -o ./Sample --framework net9.0 --version 2.5.11`. Without `--version` the project refers to the version the template was released with and admits later patch releases of the same minor version; an explicit `--version` is pinned exactly.
 
+| Option | Templates | Description |
+|--------|-----------|-------------|
+| `--framework <tfm>` | `di`, `dilib` | The target framework moniker of the project. Defaults to the framework the package was released for. |
+| `--namespace <namespace>` | `di`, `dilib` | The namespace of the generated code. Defaults to the project name, repaired into a valid identifier (`my-app` becomes `my_app`). A namespace with a segment that is a C# keyword fails the build with an explanation. |
+| `--compositionName <name>` | `di`, `dilib` | The name of the composition class. A name that is not a valid identifier, a C# keyword, or a type the template already declares fails the build with an explanation. |
+| `--version <version>` | `di`, `dilib` | The version or version range of the Pure.DI package, for example `2.5.11` or `[2.5.11, 2.6.0)`. |
+| `--aot` | `di` | Enable Native AOT publishing with `PublishAot`. The composition is generated at compile time, so there is no reflection-based container to trim. |
+| `--no-agent-guidance` | `di`, `dilib` | Do not add `AGENTS.md`, `CLAUDE.md` and the `pure-di` skill. |
+| `--package-description <text>` | `dilib` | Set the `Description` of the package the library produces. |
+| `--package-readme` | `dilib` | Add a `README.md` and pack it into the package. Enabled by default; pass `--package-readme false` to omit it. |
+| `--no-restore` | `di`, `dilib` | Do not restore the project after it is created. |
+
 The __dilib__ template packs its composition into the library package as a source file, so a project that adds the package also gets the composition and can extend its bindings. Pure.DI is a compile-time generator and is not a dependency of that package, so the consuming project has to refer to Pure.DI itself:
 
 ```shell

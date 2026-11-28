@@ -27,48 +27,73 @@
       "fileRename": "_CompositionName_",
       "replaces": "$(CompositionName)"
     },
+    "invalidCompositionName": {
+      "type": "generated",
+      "generator": "regexMatch",
+      "description": "true when the composition name cannot be a C# type name",
+      "parameters": {
+        "source": "compositionName",
+        "pattern": "^[^a-zA-Z_]|[^a-zA-Z0-9_]"
+      }
+    },
+    "keywordCompositionName": {
+      "type": "generated",
+      "generator": "regexMatch",
+      "description": "true when the composition name is a C# keyword",
+      "parameters": {
+        "source": "compositionName",
+        "pattern": "(^|\\.)(abstract|as|base|bool|break|byte|case|catch|char|checked|class|const|continue|decimal|default|delegate|do|double|else|enum|event|explicit|extern|false|finally|fixed|float|for|foreach|goto|if|implicit|in|int|interface|internal|is|lock|long|namespace|new|null|object|operator|out|override|params|private|protected|public|readonly|ref|return|sbyte|sealed|short|sizeof|stackalloc|static|string|struct|switch|this|throw|true|try|typeof|uint|ulong|unchecked|unsafe|ushort|using|virtual|void|volatile|while)(\\.|$)"
+      }
+    },
     "framework": {
       "type": "parameter",
       "datatype": "string",
-      "description": "The target framework for the project (e.g. net11.0).",
+      "description": "The target framework moniker of the project, for example net11.0.",
+      "defaultValue": "$(PureDIFrameworkDefault)",
+      "replaces": "$(Framework)"
+    },
+    "aot": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "Enable Native AOT publishing.",
+      "defaultValue": "false"
+    },
+    "namespaceName": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "The namespace of the generated code. By default it is the project name.",
       "defaultValue": ""
     },
-    "frameworkDefault": {
+    "namespaceValue": {
       "type": "generated",
-      "generator": "switch",
-      "description": "generate a default framework value",
+      "generator": "coalesce",
+      "description": "use the namespace option when it is set, otherwise the project name",
       "parameters": {
-        "evaluator": "C++",
-        "datatype": "string",
-        "cases": [
-          {
-            "condition": "(framework == '')",
-            "value": "$(PureDIFrameworkDefault)"
-          },
-          {
-            "condition": "(framework != '')",
-            "value": ""
-          }
-        ]
+        "sourceVariableName": "namespaceName",
+        "fallbackVariableName": "name"
       }
     },
-    "frameworkValue": {
+    "safeNamespace": {
+      "type": "derived",
+      "datatype": "string",
+      "valueSource": "namespaceValue",
+      "valueTransform": "safe_namespace",
+      "replaces": "$(namespaceName)"
+    },
+    "keywordNamespace": {
       "type": "generated",
-      "generator": "join",
-      "description": "join framework and frameworkDefault",
+      "generator": "regexMatch",
+      "description": "true when a segment of the namespace is a C# keyword",
       "parameters": {
-        "symbols": [
-          {
-            "type": "ref",
-            "value": "framework"
-          },
-          {
-            "type": "ref",
-            "value": "frameworkDefault"
-          }
-        ]
-      },
-      "replaces": "$(Framework)"
+        "source": "safeNamespace",
+        "pattern": "(^|\\.)(abstract|as|base|bool|break|byte|case|catch|char|checked|class|const|continue|decimal|default|delegate|do|double|else|enum|event|explicit|extern|false|finally|fixed|float|for|foreach|goto|if|implicit|in|int|interface|internal|is|lock|long|namespace|new|null|object|operator|out|override|params|private|protected|public|readonly|ref|return|sbyte|sealed|short|sizeof|stackalloc|static|string|struct|switch|this|throw|true|try|typeof|uint|ulong|unchecked|unsafe|ushort|using|virtual|void|volatile|while)(\\.|$)"
+      }
+    },
+    "noAgentGuidance": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "Do not add the agent guidance files (AGENTS.md, CLAUDE.md and skills).",
+      "defaultValue": "false"
     },
     "version": {
       "type": "parameter",
@@ -90,6 +115,17 @@
       "target": "./",
       "exclude": [
         ".template.config/**"
+      ],
+      "modifiers": [
+        {
+          "condition": "(noAgentGuidance)",
+          "exclude": [
+            "AGENTS.md",
+            "CLAUDE.md",
+            ".agents/**",
+            ".claude/**"
+          ]
+        }
       ]
     }
   ],

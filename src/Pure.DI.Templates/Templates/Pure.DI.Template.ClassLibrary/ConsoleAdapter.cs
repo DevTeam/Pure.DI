@@ -1,4 +1,4 @@
-namespace _PureDIProjectName_;
+namespace $(namespaceName);
 
 /// <summary>
 /// The default <see cref="IInput"/> and <see cref="IOutput"/> implementation backed by the system

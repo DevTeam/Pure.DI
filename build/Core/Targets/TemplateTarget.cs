@@ -160,14 +160,14 @@ class TemplateTarget(
                 Path.Combine(outputDirectory, "SmokeConsoleCustomComposition"),
                 hiveDirectory,
                 cancellationToken,
-                "CustomComposition");
+                compositionName: "CustomComposition");
             await CreateAndBuildTemplateProjectAsync(
                 "dilib",
                 "SmokeLibCustomComposition",
                 Path.Combine(outputDirectory, "SmokeLibCustomComposition"),
                 hiveDirectory,
                 cancellationToken,
-                "CustomComposition");
+                compositionName: "CustomComposition");
             await CreateAndBuildTemplateProjectAsync(
                 "di",
                 "SmokeConsoleOldFramework",
@@ -175,6 +175,47 @@ class TemplateTarget(
                 hiveDirectory,
                 cancellationToken,
                 framework: "net8.0");
+            await CreateAndBuildTemplateProjectAsync(
+                "di",
+                "SmokeConsoleAot",
+                Path.Combine(outputDirectory, "SmokeConsoleAot"),
+                hiveDirectory,
+                cancellationToken,
+                aot: true,
+                checkPublishAot: true);
+            await CreateAndBuildTemplateProjectAsync(
+                "di",
+                "SmokeConsoleNamespace",
+                Path.Combine(outputDirectory, "SmokeConsoleNamespace"),
+                hiveDirectory,
+                cancellationToken,
+                namespaceName: "Acme.Tools.Smoke",
+                expectedNamespace: "Acme.Tools.Smoke");
+            await CreateAndBuildTemplateProjectAsync(
+                "di",
+                "my-app",
+                Path.Combine(outputDirectory, "SmokeConsoleSafeNamespace"),
+                hiveDirectory,
+                cancellationToken,
+                // An invalid identifier is repaired the same way the name-based default is.
+                compositionName: "Composition",
+                expectedNamespace: "my_app");
+            await CreateAndBuildTemplateProjectAsync(
+                "di",
+                "SmokeConsoleNoGuidance",
+                Path.Combine(outputDirectory, "SmokeConsoleNoGuidance"),
+                hiveDirectory,
+                cancellationToken,
+                noAgentGuidance: true,
+                expectAgentGuidance: false);
+            await CreateAndBuildTemplateProjectAsync(
+                "dilib",
+                "SmokeLibNoGuidance",
+                Path.Combine(outputDirectory, "SmokeLibNoGuidance"),
+                hiveDirectory,
+                cancellationToken,
+                noAgentGuidance: true,
+                expectAgentGuidance: false);
             await CreateAndAssertUsesExactVersionAsync(
                 "SmokeConsoleExactVersion",
                 Path.Combine(outputDirectory, "SmokeConsoleExactVersion"),
@@ -186,7 +227,15 @@ class TemplateTarget(
                 Path.Combine(outputDirectory, "SmokeConsoleBadComposition"),
                 hiveDirectory,
                 cancellationToken,
-                "123Bad",
+                compositionName: "123Bad",
+                expectBuildSuccess: false);
+            await CreateAndBuildTemplateProjectAsync(
+                "di",
+                "SmokeConsoleKeywordComposition",
+                Path.Combine(outputDirectory, "SmokeConsoleKeywordComposition"),
+                hiveDirectory,
+                cancellationToken,
+                compositionName: "class",
                 expectBuildSuccess: false);
             await CreateAndBuildTemplateProjectAsync(
                 "di",
@@ -194,8 +243,36 @@ class TemplateTarget(
                 Path.Combine(outputDirectory, "SmokeConsoleRootComposition"),
                 hiveDirectory,
                 cancellationToken,
-                "Root",
+                compositionName: "Root",
                 expectBuildSuccess: false);
+            await CreateAndBuildTemplateProjectAsync(
+                "di",
+                "SmokeConsoleKeywordNamespace",
+                Path.Combine(outputDirectory, "SmokeConsoleKeywordNamespace"),
+                hiveDirectory,
+                cancellationToken,
+                namespaceName: "Acme.class.Sample",
+                expectBuildSuccess: false);
+            await CreateAndBuildTemplateProjectAsync(
+                "dilib",
+                "SmokeLibKeywordNamespace",
+                Path.Combine(outputDirectory, "SmokeLibKeywordNamespace"),
+                hiveDirectory,
+                cancellationToken,
+                namespaceName: "Acme.class.Sample",
+                expectBuildSuccess: false);
+            await PackLibraryAndAssertPackageMetadataAsync(
+                "SmokeLibWithMetadata",
+                Path.Combine(outputDirectory, "SmokeLibWithMetadata"),
+                hiveDirectory,
+                outputDirectory,
+                cancellationToken);
+            await AssertPackageReadmeCanBeDisabledAsync(
+                "SmokeLibNoPackageReadme",
+                Path.Combine(outputDirectory, "SmokeLibNoPackageReadme"),
+                hiveDirectory,
+                outputDirectory,
+                cancellationToken);
             await PackLibraryAndBuildConsumerAsync(
                 classLibraryDirectory,
                 outputDirectory,
@@ -218,7 +295,13 @@ class TemplateTarget(
         CancellationToken cancellationToken,
         string? compositionName = null,
         string? framework = null,
-        bool expectBuildSuccess = true)
+        bool expectBuildSuccess = true,
+        bool aot = false,
+        string? namespaceName = null,
+        bool noAgentGuidance = false,
+        bool expectAgentGuidance = true,
+        string? expectedNamespace = null,
+        bool checkPublishAot = false)
     {
         var dotNetNew = new DotNetNew()
             .WithTemplateName(templateName)
@@ -238,20 +321,52 @@ class TemplateTarget(
             dotNetNew = dotNetNew.AddArgs("--framework", framework);
         }
 
+        if (aot)
+        {
+            dotNetNew = dotNetNew.AddArgs("--aot", "true");
+        }
+
+        if (!string.IsNullOrWhiteSpace(namespaceName))
+        {
+            dotNetNew = dotNetNew.AddArgs("--namespace", namespaceName);
+        }
+
+        if (noAgentGuidance)
+        {
+            dotNetNew = dotNetNew.AddArgs("--no-agent-guidance", "true");
+        }
+
         await dotNetNew.RunAsync(cancellationToken: cancellationToken).EnsureSuccess();
 
-        foreach (var relativePath in new[]
-                 {
-                     "AGENTS.md",
-                     "CLAUDE.md",
-                     Path.Combine(".agents", "skills", "pure-di", "SKILL.md"),
-                     Path.Combine(".claude", "skills", "pure-di", "SKILL.md")
-                 })
+        if (!expectBuildSuccess)
         {
-            var guidancePath = Path.Combine(outputDirectory, relativePath);
-            if (File.Exists(guidancePath)) continue;
-            Error($"The generated project is missing agent guidance: {guidancePath}");
-            throw new InvalidOperationException($"The generated project is missing agent guidance: {guidancePath}");
+            // The template still creates the files, so the error must come from the generated #error guard rather
+            // than from an unhandled templating failure, which would leave the output unusable for diagnosis.
+            if (!Directory.Exists(outputDirectory))
+            {
+                Error($"The {templateName} template did not create the project '{projectName}'.");
+                throw new InvalidOperationException($"The {templateName} template did not create the project '{projectName}'.");
+            }
+
+            AssertAgentGuidance(outputDirectory, expectAgentGuidance);
+
+            var failedResult = await new DotNetBuild()
+                .WithProject(Path.Combine(outputDirectory, $"{projectName}.csproj"))
+                .WithShortName($"building the project from the {templateName} template to check that it fails")
+                .RunAsync(cancellationToken: cancellationToken);
+
+            if (failedResult.ExitCode != 0)
+            {
+                return;
+            }
+
+            Error($"The {templateName} template unexpectedly accepted the arguments of the project '{projectName}'.");
+            throw new InvalidOperationException($"The {templateName} template unexpectedly accepted the arguments of the project '{projectName}'.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(expectedNamespace))
+        {
+            AssertNamespace(outputDirectory, expectedNamespace);
         }
 
         var result = await new DotNetBuild()
@@ -259,17 +374,194 @@ class TemplateTarget(
             .WithShortName($"building the project from the {templateName} template")
             .RunAsync(cancellationToken: cancellationToken);
 
-        if (expectBuildSuccess)
+        result.EnsureSuccess();
+
+        if (checkPublishAot)
         {
-            result.EnsureSuccess();
+            AssertPublishAotIsEnabled(outputDirectory, projectName);
+        }
+    }
+
+    private static void AssertAgentGuidance(string outputDirectory, bool expected)
+    {
+        string[] guidancePaths =
+        [
+            "AGENTS.md",
+            "CLAUDE.md",
+            Path.Combine(".agents", "skills", "pure-di", "SKILL.md"),
+            Path.Combine(".claude", "skills", "pure-di", "SKILL.md")
+        ];
+
+        foreach (var relativePath in guidancePaths)
+        {
+            var guidancePath = Path.Combine(outputDirectory, relativePath);
+            if (File.Exists(guidancePath) == expected) continue;
+            var message = expected
+                ? $"The generated project is missing agent guidance: {guidancePath}"
+                : $"The generated project should not contain agent guidance: {guidancePath}";
+            Error(message);
+            throw new InvalidOperationException(message);
+        }
+    }
+
+    private static void AssertNamespace(string outputDirectory, string expectedNamespace)
+    {
+        // Both templates declare the namespace in every source file that has one, so this catches a namespace that
+        // was derived from the project name instead of the option, and a name that was not repaired into a valid
+        // identifier. Program.cs is skipped because it uses top-level statements.
+        var declaration = $"namespace {expectedNamespace};";
+        var sourceFiles = Directory
+            .EnumerateFiles(outputDirectory, "*.cs", SearchOption.TopDirectoryOnly)
+            .Where(i => !string.Equals(Path.GetFileName(i), "Program.cs", StringComparison.Ordinal))
+            .Where(i => !string.Equals(Path.GetFileName(i), "GlobalUsings.cs", StringComparison.Ordinal))
+            .ToList();
+
+        if (sourceFiles.Count == 0)
+        {
+            Error($"The generated project contains no source files: {outputDirectory}");
+            throw new InvalidOperationException($"The generated project contains no source files: {outputDirectory}");
+        }
+
+        foreach (var sourceFile in sourceFiles)
+        {
+            // Only the first non-comment line can declare the namespace, so a mention in a comment does not pass.
+            var declaresNamespace = File
+                .ReadLines(sourceFile)
+                .Select(i => i.TrimStart())
+                .FirstOrDefault(i => !i.StartsWith("//", StringComparison.Ordinal) && !i.StartsWith("#", StringComparison.Ordinal))
+                ?.StartsWith(declaration, StringComparison.Ordinal) ?? false;
+
+            if (declaresNamespace) continue;
+
+            Error($"The file {sourceFile} does not declare the namespace '{expectedNamespace}'.");
+            throw new InvalidOperationException($"The file {sourceFile} does not declare the namespace '{expectedNamespace}'.");
+        }
+    }
+
+    private static void AssertPublishAotIsEnabled(string outputDirectory, string projectName)
+    {
+        var projectPath = Path.Combine(outputDirectory, $"{projectName}.csproj");
+        var document = XDocument.Load(projectPath);
+        var publishAot = document.Descendants("PublishAot").FirstOrDefault()?.Value;
+        if (string.Equals(publishAot, "true", StringComparison.OrdinalIgnoreCase)) return;
+        Error($"The --aot option did not enable PublishAot in {projectPath}");
+        throw new InvalidOperationException($"The --aot option did not enable PublishAot in {projectPath}");
+    }
+
+    private static async Task PackLibraryAndAssertPackageMetadataAsync(
+        string projectName,
+        string outputDirectory,
+        string hiveDirectory,
+        string rootOutputDirectory,
+        CancellationToken cancellationToken)
+    {
+        // The package metadata options exist so that a library can be published without editing the project: the
+        // readme must be packed at the package root and the description must reach the package manifest.
+        const string description = "A smoke test library.";
+        const string readmeContent = "# Smoke test library";
+
+        await new DotNetNew()
+            .WithTemplateName("dilib")
+            .WithName(projectName)
+            .WithOutput(outputDirectory)
+            .WithForce(true)
+            .AddArgs(
+                "--debug:custom-hive",
+                hiveDirectory,
+                "--package-description",
+                description)
+            .WithShortName("creating a project from the dilib template with package metadata")
+            .RunAsync(cancellationToken: cancellationToken).EnsureSuccess();
+
+        var readmePath = Path.Combine(outputDirectory, "README.md");
+        if (!File.Exists(readmePath))
+        {
+            Error($"The dilib template did not create {readmePath} when the package readme is enabled.");
+            throw new InvalidOperationException($"The dilib template did not create {readmePath} when the package readme is enabled.");
+        }
+
+        await File.WriteAllTextAsync(readmePath, readmeContent, cancellationToken);
+
+        var packagesDirectory = Path.Combine(rootOutputDirectory, "metadata-packages");
+        await new DotNetPack()
+            .WithProject(Path.Combine(outputDirectory, $"{projectName}.csproj"))
+            .WithOutput(packagesDirectory)
+            .WithShortName("packing the project with package metadata")
+            .BuildAsync(cancellationToken: cancellationToken).EnsureSuccess();
+
+        var packagePath = Path.Combine(packagesDirectory, $"{projectName}.1.0.0.nupkg");
+        using var archive = ZipFile.OpenRead(packagePath);
+        var readmeEntry = archive.GetEntry("README.md");
+        if (readmeEntry is null)
+        {
+            Error($"The package {packagePath} does not contain the readme.");
+            throw new InvalidOperationException($"The package {packagePath} does not contain the readme.");
+        }
+
+        var nuspecEntry = archive.Entries.FirstOrDefault(i => i.FullName.EndsWith(".nuspec", StringComparison.Ordinal));
+        if (nuspecEntry is null)
+        {
+            Error($"The package {packagePath} does not contain a nuspec.");
+            throw new InvalidOperationException($"The package {packagePath} does not contain a nuspec.");
+        }
+
+        using var nuspecReader = new StreamReader(nuspecEntry.Open());
+        var nuspec = XDocument.Load(nuspecReader);
+        var packageDescription = nuspec.Descendants().FirstOrDefault(i => i.Name.LocalName == "description")?.Value.Trim();
+        if (string.Equals(packageDescription, description, StringComparison.Ordinal))
+        {
             return;
         }
 
-        if (result.ExitCode == 0)
+        Error($"The package description '{packageDescription}' does not match '{description}'.");
+        throw new InvalidOperationException($"The package description '{packageDescription}' does not match '{description}'.");
+    }
+
+    private static async Task AssertPackageReadmeCanBeDisabledAsync(
+        string projectName,
+        string outputDirectory,
+        string hiveDirectory,
+        string rootOutputDirectory,
+        CancellationToken cancellationToken)
+    {
+        // Opting out must remove the file from the project itself as well as from the package, otherwise the project
+        // still refers to a readme that is not there.
+        await new DotNetNew()
+            .WithTemplateName("dilib")
+            .WithName(projectName)
+            .WithOutput(outputDirectory)
+            .WithForce(true)
+            .AddArgs(
+                "--debug:custom-hive",
+                hiveDirectory,
+                "--package-readme",
+                "false")
+            .WithShortName("creating a project from the dilib template without a package readme")
+            .RunAsync(cancellationToken: cancellationToken).EnsureSuccess();
+
+        var readmePath = Path.Combine(outputDirectory, "README.md");
+        if (File.Exists(readmePath))
         {
-            Error($"The {templateName} template unexpectedly accepted the composition name '{compositionName}'.");
-            throw new InvalidOperationException($"The {templateName} template unexpectedly accepted the composition name '{compositionName}'.");
+            Error($"The --package-readme false option left {readmePath} in the project.");
+            throw new InvalidOperationException($"The --package-readme false option left {readmePath} in the project.");
         }
+
+        var packagesDirectory = Path.Combine(rootOutputDirectory, "no-readme-packages");
+        await new DotNetPack()
+            .WithProject(Path.Combine(outputDirectory, $"{projectName}.csproj"))
+            .WithOutput(packagesDirectory)
+            .WithShortName("packing the project without a package readme")
+            .BuildAsync(cancellationToken: cancellationToken).EnsureSuccess();
+
+        var packagePath = Path.Combine(packagesDirectory, $"{projectName}.1.0.0.nupkg");
+        using var archive = ZipFile.OpenRead(packagePath);
+        if (archive.GetEntry("README.md") is null)
+        {
+            return;
+        }
+
+        Error($"The package {packagePath} contains the readme although --package-readme false was passed.");
+        throw new InvalidOperationException($"The package {packagePath} contains the readme although --package-readme false was passed.");
     }
 
     private static async Task CreateAndAssertUsesExactVersionAsync(

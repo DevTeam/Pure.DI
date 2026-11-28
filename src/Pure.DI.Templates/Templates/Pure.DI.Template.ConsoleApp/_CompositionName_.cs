@@ -1,3 +1,12 @@
+#if (invalidCompositionName)
+#error The composition name is not usable as a C# type name: it must start with a letter or an underscore and contain only letters, digits and underscores. Choose another name, for example 'Composition'.
+#endif
+#if (keywordCompositionName)
+#error The composition name is a C# keyword and cannot be used as a type name. Choose another name, for example 'Composition'.
+#endif
+#if (keywordNamespace)
+#error A segment of the namespace is a C# keyword and cannot be used as a namespace. Pass another namespace with '--namespace' or choose another project name.
+#endif
 #if (compositionName == 'Root')
 #error The composition name 'Root' is not usable: Pure.DI generates a root member with that name, so the member would clash with its enclosing type. Choose another name, for example 'Composition'.
 #endif
@@ -13,7 +22,7 @@
 #if (compositionName == 'ConsoleAdapter')
 #error The composition name 'ConsoleAdapter' is not usable: the template already declares a type with that name. Choose another name, for example 'Composition'.
 #endif
-namespace _PureDIProjectName_;
+namespace $(namespaceName);
 
 /// <summary>
 /// The application composition root. Pure.DI generates the object graph from the bindings declared in

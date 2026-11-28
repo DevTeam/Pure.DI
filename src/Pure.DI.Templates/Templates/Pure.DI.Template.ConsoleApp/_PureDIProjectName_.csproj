@@ -8,6 +8,14 @@
         <Nullable>enable</Nullable>
     </PropertyGroup>
 
+    <!--#if (aot)-->
+    <!-- The composition is generated at compile time, so there is no reflection-based container to trim.
+         Publish with 'dotnet publish -r <rid>' to produce a native executable. -->
+    <PropertyGroup>
+        <PublishAot>true</PublishAot>
+    </PropertyGroup>
+    <!--#endif-->
+
     <ItemGroup>
         <!-- By default the reference is a range that admits later patch releases of Pure.DI. Pass the version
              option to pin one exact version. -->

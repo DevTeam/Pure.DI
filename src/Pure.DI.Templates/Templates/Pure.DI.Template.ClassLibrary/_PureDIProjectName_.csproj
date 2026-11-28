@@ -8,6 +8,18 @@
         <ImplicitUsings>false</ImplicitUsings>
     </PropertyGroup>
 
+    <!--#if (hasPackageDescription)-->
+    <PropertyGroup>
+        <Description>$(PackageDescription)</Description>
+    </PropertyGroup>
+    <!--#endif-->
+
+    <!--#if (packageReadme)-->
+    <PropertyGroup>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+    </PropertyGroup>
+    <!--#endif-->
+
     <ItemGroup>
         <!-- By default the reference is a range that admits later patch releases of Pure.DI. Pass the version
              option to pin one exact version. -->
@@ -21,6 +33,9 @@
             <Pack>true</Pack>
             <PackagePath>contentFiles/cs/any/_PureDIProjectName_</PackagePath>
         </Compile>
+        <!--#if (packageReadme)-->
+        <None Update="README.md" Pack="true" PackagePath="/" Visible="false" />
+        <!--#endif-->
     </ItemGroup>
 
 </Project>
