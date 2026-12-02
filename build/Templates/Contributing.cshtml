@@ -84,7 +84,7 @@ Before the first publication:
 
 `NuGet/login@@v1` obtains a short-lived key using GitHub OIDC just before publication. No long-lived NuGet API key is required. Build-only runs do not require the NuGet environment or secret.
 
-Locally, use `dotnet run --project ./build -- "-p:version=2.5.8" pack`, then `dotnet run --project ./build -- "-p:version=2.5.8" "-p:templatePackageSource=<absolute path to .packages>" template` to build all five packages without publishing. Do not supply `NuGetKey` when building templates only.
+Locally, use `dotnet run --project ./build -- "-p:version=2.5.8" pack`, then `dotnet run --project ./build -- "-p:version=2.5.8" "-p:templatePackageSource=@{ WriteLiteral("<absolute path to .packages>"); }" template` to build all five packages without publishing. Do not supply `NuGetKey` when building templates only.
 
 If you are using the Rider IDE, it already has a set of configurations to run these commands. This project uses [C# interactive](https://github.com/DevTeam/csharp-interactive) build automation system for .NET. This tool helps to make .NET builds more efficient.
 

@@ -428,7 +428,7 @@ class TemplateTarget(
             var declaresNamespace = File
                 .ReadLines(sourceFile)
                 .Select(i => i.TrimStart())
-                .FirstOrDefault(i => !i.StartsWith("//", StringComparison.Ordinal) && !i.StartsWith("#", StringComparison.Ordinal))
+                .FirstOrDefault(i => !i.StartsWith("//", StringComparison.Ordinal) && !i.StartsWith('#'))
                 ?.StartsWith(declaration, StringComparison.Ordinal) ?? false;
 
             if (declaresNamespace) continue;
@@ -490,7 +490,7 @@ class TemplateTarget(
             .BuildAsync(cancellationToken: cancellationToken).EnsureSuccess();
 
         var packagePath = Path.Combine(packagesDirectory, $"{projectName}.1.0.0.nupkg");
-        using var archive = ZipFile.OpenRead(packagePath);
+        await using var archive = await ZipFile.OpenReadAsync(packagePath, cancellationToken);
         var readmeEntry = archive.GetEntry("README.md");
         if (readmeEntry is null)
         {
@@ -505,7 +505,10 @@ class TemplateTarget(
             throw new InvalidOperationException($"The package {packagePath} does not contain a nuspec.");
         }
 
-        using var nuspecReader = new StreamReader(nuspecEntry.Open());
+        var nuspecStream = await nuspecEntry.OpenAsync(cancellationToken);
+        // The reader takes ownership of the entry stream, and it has no IAsyncDisposable, so 'await using' cannot be applied.
+        // ReSharper disable once UseAwaitUsing
+        using var nuspecReader = new StreamReader(nuspecStream);
         var nuspec = XDocument.Load(nuspecReader);
         var packageDescription = nuspec.Descendants().FirstOrDefault(i => i.Name.LocalName == "description")?.Value.Trim();
         if (string.Equals(packageDescription, description, StringComparison.Ordinal))
@@ -554,7 +557,7 @@ class TemplateTarget(
             .BuildAsync(cancellationToken: cancellationToken).EnsureSuccess();
 
         var packagePath = Path.Combine(packagesDirectory, $"{projectName}.1.0.0.nupkg");
-        using var archive = ZipFile.OpenRead(packagePath);
+        await using var archive = await ZipFile.OpenReadAsync(packagePath, cancellationToken);
         if (archive.GetEntry("README.md") is null)
         {
             return;

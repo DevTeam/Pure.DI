@@ -586,7 +586,7 @@ public partial class ContextLockTests
     // Only the locks of the composition count: the generated API contains a lock of its own,
     // and the XML documentation of the API mentions lock (ctx.Lock).
     private static int CountOfLocks(Result result) =>
-        Regex.Count(result.GeneratedCode, @"^\s*lock \((?:EnsureLock\w*\(ref [^)]*\)|[A-Za-z_]\w*[Ll]ock\w*)\)", RegexOptions.Multiline);
+        LockPattern().Count(result.GeneratedCode);
 
     private static string CreateSource(string threadSafe, string binding) =>
         """
@@ -622,4 +622,7 @@ public partial class ContextLockTests
     // The code checks a shared instance before it enters the lock.
     [GeneratedRegex(@"if \(!_singletonValue\w*Created\)")]
     private static partial Regex SingleInstanceCheckPattern();
+
+    [GeneratedRegex(@"^\s*lock \((?:EnsureLock\w*\(ref [^)]*\)|[A-Za-z_]\w*[Ll]ock\w*)\)", RegexOptions.Multiline)]
+    private static partial Regex LockPattern();
 }

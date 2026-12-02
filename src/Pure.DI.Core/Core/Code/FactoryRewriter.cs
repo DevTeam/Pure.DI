@@ -186,7 +186,8 @@ sealed class FactoryRewriter(
             .WithTrailingTrivia(statement.GetTrailingTrivia());
     }
 
-    public override SyntaxNode? VisitConditionalExpression(ConditionalExpressionSyntax node)
+    // The expression is folded only when it is a conditional expression, so the result is never null.
+    public override SyntaxNode VisitConditionalExpression(ConditionalExpressionSyntax node)
     {
         var expression = (ConditionalExpressionSyntax)base.VisitConditionalExpression(node)!;
         var condition = GetConstantCondition(expression.Condition);
