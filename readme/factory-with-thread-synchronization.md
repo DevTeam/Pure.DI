@@ -122,7 +122,6 @@ partial class Composition
             // Initialization logic requiring synchronization,
             // for example, connecting to a message broker once.
             // ctx.Lock is the lock of this singleton.
-            lock (EnsureLock(ref _singletonWcfLikeChannelLock))
             {
               MessageBus localBus = new MessageBus();
               localBus.Connect();

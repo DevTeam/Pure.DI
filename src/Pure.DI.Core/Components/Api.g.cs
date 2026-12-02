@@ -5682,6 +5682,10 @@ namespace Pure.DI
         /// <summary>
         /// Gets whether a lock is required in the current context.
         /// This property indicates whether synchronization is needed for thread-safe access during composition.
+        /// It is <see langword="false"/> when the generated code already holds the lock of the instance
+        /// that the factory creates, for example for a singleton or a scoped instance created under its own lock.
+        /// Inside a lambda or a local function of the factory it describes the moment the function is called,
+        /// because by then the generated code has released that lock.
         /// Cannot be used outside the binding setup.
         /// <example>
         /// <code>

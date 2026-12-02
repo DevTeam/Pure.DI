@@ -1,4 +1,4 @@
-﻿// ReSharper disable ClassNeverInstantiated.Global
+// ReSharper disable ClassNeverInstantiated.Global
 namespace Pure.DI.Core.Code;
 
 sealed class Locks : ILocks
@@ -10,8 +10,11 @@ sealed class Locks : ILocks
             return;
         }
 
-        lines.AppendLine($"lock ({(isStatic ? Names.PerResolveLockFieldName : Names.LockFieldName)})");
+        lines.AppendLine($"lock ({GetContextLockName(isStatic)})");
     }
+
+    public string GetContextLockName(bool isStatic) =>
+        isStatic ? Names.PerResolveLockFieldName : Names.LockFieldName;
 
     public string GetInstanceLock(Var var) =>
         $"{Names.EnsureLockMethodName}(ref {GetInstanceLockName(var.Name)})";

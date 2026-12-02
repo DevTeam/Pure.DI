@@ -1,4 +1,4 @@
-﻿// ReSharper disable UseCollectionExpression
+// ReSharper disable UseCollectionExpression
 namespace Pure.DI.Core.Code;
 
 using System.Collections;
@@ -163,13 +163,13 @@ sealed class FactoryCodeBuilder(
 
         // ctx.Lock is the lock of the instance that the factory creates. An instance that is not shared
         // has a lock of its own, which the lambdas created by the factory share, see #206.
+        string? localInstanceLock = null;
         if (ctx.InstanceLock is null
             && !ctx.RootContext.Root.IsStatic
             && nodeTools.UsesContextLock(var.AbstractNode.Node))
         {
-            var instanceLock = uniqueNameProvider.GetUniqueName($"{var.Declaration.Name}{Names.InstanceLockSuffix}");
-            locks.AddLocalLockDeclaration(lines, instanceLock);
-            ctx = ctx with { InstanceLock = instanceLock };
+            localInstanceLock = uniqueNameProvider.GetUniqueName($"{var.Declaration.Name}{Names.InstanceLockSuffix}");
+            ctx = ctx with { InstanceLock = localInstanceLock };
         }
 
         // Rewrites syntax tree
@@ -183,6 +183,12 @@ sealed class FactoryCodeBuilder(
         var factoryRewriter = factoryRewriterFactory(rewriterContext);
         var lambda = factoryRewriter.Rewrite(ctx, factoryExpression);
         factoryValidatorFactory(factory).Visit(lambda);
+        // A lock that is not used by the code that is left, for example because the rewrite removed a branch
+        // that takes it, would be an unused local variable, see #205.
+        if (localInstanceLock is not null && ContainsIdentifier(lambda, localInstanceLock))
+        {
+            locks.AddLocalLockDeclaration(lines, localInstanceLock);
+        }
         SyntaxNode syntaxNode = lambda.Block is not null ? lambda.Block : SyntaxFactory.ExpressionStatement((ExpressionSyntax)lambda.Body);
         var hasOverrides = factory.HasOverrides;
         if (hasOverrides)
@@ -469,6 +475,20 @@ sealed class FactoryCodeBuilder(
 
         string GetFactoryResultDeclaration() =>
             $"{(hasRefLikeDependencies && refSafety.IsMaybeRefLike(var.InstanceType) ? "scoped " : "")}{buildTools.GetDeclaration(ctx, var.Declaration)}";
+    }
+
+    private static bool ContainsIdentifier(SyntaxNode node, string name)
+    {
+        foreach (var descendant in node.DescendantNodes())
+        {
+            if (descendant is IdentifierNameSyntax identifier
+                && string.Equals(identifier.Identifier.Text, name, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void AppendLocalFunctions(CodeContext injectionCtx, CodeContext ctx, Lines lines)

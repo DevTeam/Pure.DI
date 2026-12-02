@@ -80,6 +80,7 @@ dotnet run
 </details>
 
 It answers the same question the generated code asks itself: with `Hint.ThreadSafe = On` a root that must create shared state takes the lock of each single instance it creates, with `Off` it does not, so a factory that follows `IsLockRequired` takes exactly the locks the composition would take.
+Inside a lambda or a local function of the factory it describes the moment the function is called: by then the generated code has already released the lock of the instance, so the property reports what the deferred code would have to do itself.
 The value differs per node - here the transient `Service` is built under a lock while the `Singleton` variant is not - so do not cache it outside the factory call.
 Limitations: avoid adding business logic inside lock-aware factories; use it only for synchronization concerns.
 Prefer an unconditional `lock (ctx.Lock)` ([factory with thread synchronization](factory-with-thread-synchronization.md)) when the factory must be safe regardless of the hint, and `Hint.ThreadSafe = Off` ([ThreadSafe hint](threadsafe-hint.md)) for single-threaded compositions.
@@ -121,7 +122,6 @@ partial class Composition
       Service transientService;
       // In a thread-safe context, IsLockRequired is true
       // Use it to conditionally lock the context
-      if (true)
       {
         lock (transientServiceLock1)
         {
@@ -148,28 +148,8 @@ partial class Composition
         lock (EnsureLock(ref _singletonCompositionWithGenericRootsAndArgsInOtherProjectLock))
           if (_singletonCompositionWithGenericRootsAndArgsInOtherProject is null)
           {
-      #if NET9_0_OR_GREATER
-            var transientServiceLock = new Lock();
-      #else
-            var transientServiceLock = new Object();
-      #endif
             Service transientService;
-            // In a thread-safe context, IsLockRequired is true
-            // Use it to conditionally lock the context
-            if (false)
-            {
-              lock (transientServiceLock)
-              {
-                {
-                  transientService = new Service(false);
-                  goto transientServiceFinish;
-                }
-              }
-            }
-
             transientService = new Service(false);
-            transientServiceFinish:
-              ;
             IService localService = transientService;
             _singletonCompositionWithGenericRootsAndArgsInOtherProject = localService;
           }

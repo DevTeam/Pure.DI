@@ -255,7 +255,9 @@ sealed class RootCodeBuilder(
 
         if (isLocalFunction || isLazy || isAccumulatorBoundary)
         {
-            varCtx = varCtx with { IsLockRequired = varCtx.RootContext.IsThreadSafeEnabled };
+            // The code of a local function and of a lambda runs when it is called, so it does not see the lock
+            // that the code of the instance holds while it is created, see #205.
+            varCtx = varCtx with { IsLockRequired = varCtx.RootContext.IsThreadSafeEnabled, HeldLock = null };
         }
 
         // The code of a local function that returns an instance is a scope of its own. Its caller may be a lambda,
@@ -289,7 +291,14 @@ sealed class RootCodeBuilder(
             StartSingleInstanceCheck(
                 varCtx with { Lines = lines, IsLockRequired = isInstanceLock ? isInstanceLockRequired : varCtx.IsLockRequired || isContextLockUsed },
                 isInstanceLockRequired ? instanceLock : null);
-            varCtx = varCtx with { IsLockRequired = false, InstanceLock = instanceLock };
+            // The generated code holds the lock of the instance while the body of the factory runs,
+            // so a lock (ctx.Lock) in the factory is redundant, see #205.
+            varCtx = varCtx with
+            {
+                IsLockRequired = false,
+                InstanceLock = instanceLock,
+                HeldLock = isInstanceLockRequired && instanceLock is not null ? instanceLock : null
+            };
         }
 
         var ctx = varCtx;

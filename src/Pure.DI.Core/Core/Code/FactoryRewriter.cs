@@ -8,6 +8,7 @@ sealed class FactoryRewriter(
     IArguments arguments,
     ICompilations compilations,
     ITypeResolver typeResolver,
+    ILocks locks,
     FactoryRewriterContext ctx)
     : CSharpSyntaxRewriter, IFactoryRewriter
 {
@@ -36,7 +37,25 @@ sealed class FactoryRewriter(
     {
         _ctx = codeCtx;
         _rootLambda = lambda;
-        return (LambdaExpressionSyntax)Visit(lambda);
+        var rewritten = (LambdaExpressionSyntax)Visit(lambda);
+        // The finish label is emitted only when the code that is left jumps to it, because the rewrite
+        // can remove a branch of the factory, see #205.
+        IsFinishMarkRequired = HasFinishMark(rewritten);
+        return rewritten;
+    }
+
+    private bool HasFinishMark(SyntaxNode node)
+    {
+        foreach (var descendant in node.DescendantNodes())
+        {
+            if (descendant is GotoStatementSyntax { Expression: IdentifierNameSyntax label }
+                && string.Equals(label.Identifier.Text, ctx.FinishLabel, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public override SyntaxNode? VisitSimpleLambdaExpression(SimpleLambdaExpressionSyntax node)
@@ -102,18 +121,164 @@ sealed class FactoryRewriter(
         }
     }
 
-    private T ReplaceByBlockLambdaIfNeeded<T>(T node) where T: LambdaExpressionSyntax
+    // The generated code already holds the lock of the instance while the factory runs,
+    // so a lock (ctx.Lock) in the body of the factory adds nothing, see #205.
+    public override SyntaxNode? VisitLockStatement(LockStatementSyntax node)
     {
-        if (_nestedFunctionCounter > 1 && node.ExpressionBody is {} expressionBody && GetContextAction(expressionBody) is not null)
+        // A nested lambda or a local function runs later, outside the lock that is held now, so its own lock stays.
+        if (_nestedFunctionCounter != 1
+            || node.Expression is not MemberAccessExpressionSyntax
+            {
+                Expression: IdentifierNameSyntax identifierName,
+                Name.Identifier.Text: nameof(IContext.Lock)
+            }
+            || !IsContextIdentifier(identifierName))
         {
-            node = (T)node.WithExpressionBody(null).WithBlock(
-                SyntaxFactory.Block(
-                    SyntaxFactory.ExpressionStatement(expressionBody).WithLeadingTrivia(SyntaxFactory.LineFeed).WithTrailingTrivia(SyntaxFactory.LineFeed)
-                )
-            );
+            return base.VisitLockStatement(node);
         }
 
-        return node;
+        var heldLock = _ctx?.HeldLock;
+        if (heldLock is null || !string.Equals(GetLockName(), heldLock, StringComparison.Ordinal))
+        {
+            return base.VisitLockStatement(node);
+        }
+
+        // The lock is redundant, so only its body stays, but the body is rewritten as usual.
+        var visited = (LockStatementSyntax)base.VisitLockStatement(node)!;
+        return visited.Statement
+            .WithLeadingTrivia(node.GetLeadingTrivia())
+            .WithTrailingTrivia(node.GetTrailingTrivia());
+    }
+
+    // A condition that is a constant after the rewrite of ctx.IsLockRequired is folded, see #205.
+    public override SyntaxNode? VisitIfStatement(IfStatementSyntax node)
+    {
+        var statement = (IfStatementSyntax)base.VisitIfStatement(node)!;
+        var condition = GetConstantCondition(statement.Condition);
+        if (condition is null)
+        {
+            return statement;
+        }
+
+        var branch = condition.Value ? statement.Statement : statement.Else?.Statement;
+        var removed = condition.Value ? statement.Else?.Statement : statement.Statement;
+        // The injections and overrides of the removed branch are recorded in the order of the factory,
+        // so a branch that performs them cannot be removed without breaking the order, see #205.
+        if (removed is not null && HasContextActions(removed))
+        {
+            return statement;
+        }
+
+        if (branch is null)
+        {
+            // An if statement without an else branch and with a false condition has no effect,
+            // so it is removed from the enclosing list of statements, if any. The rewritten statement
+            // is not attached to the tree, so the parent of the original one tells about the list.
+            return node.Parent is BlockSyntax or SwitchSectionSyntax
+                ? null
+                : SyntaxFactory.EmptyStatement()
+                    .WithLeadingTrivia(statement.GetLeadingTrivia())
+                    .WithTrailingTrivia(statement.GetTrailingTrivia());
+        }
+
+        return branch
+            .WithLeadingTrivia(statement.GetLeadingTrivia())
+            .WithTrailingTrivia(statement.GetTrailingTrivia());
+    }
+
+    public override SyntaxNode? VisitConditionalExpression(ConditionalExpressionSyntax node)
+    {
+        var expression = (ConditionalExpressionSyntax)base.VisitConditionalExpression(node)!;
+        var condition = GetConstantCondition(expression.Condition);
+        if (condition is null)
+        {
+            return expression;
+        }
+
+        var branch = condition.Value ? expression.WhenTrue : expression.WhenFalse;
+        var removed = condition.Value ? expression.WhenFalse : expression.WhenTrue;
+        if (HasContextActions(removed))
+        {
+            return expression;
+        }
+
+        return branch
+            .WithLeadingTrivia(expression.GetLeadingTrivia())
+            .WithTrailingTrivia(expression.GetTrailingTrivia());
+    }
+
+    // Tells whether the code performs an action that the factory builder places by its order in the factory.
+    private static bool HasContextActions(SyntaxNode node)
+    {
+        foreach (var descendant in node.DescendantNodes())
+        {
+            if (descendant is not IdentifierNameSyntax identifier)
+            {
+                continue;
+            }
+
+            var name = identifier.Identifier.Text;
+            if (name == Names.InjectionMarker
+                || name == Names.InitializationMarker
+                || name == Names.OverrideMarker)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Gets the value of a condition that consists of boolean literals only. A non-constant operand
+    // that C# would evaluate is never dropped, because it can have a side effect, see #205.
+    private static bool? GetConstantCondition(ExpressionSyntax expression)
+    {
+        switch (expression)
+        {
+            case LiteralExpressionSyntax { RawKind: (int)SyntaxKind.TrueLiteralExpression }:
+                return true;
+
+            case LiteralExpressionSyntax { RawKind: (int)SyntaxKind.FalseLiteralExpression }:
+                return false;
+
+            case ParenthesizedExpressionSyntax parenthesized:
+                return GetConstantCondition(parenthesized.Expression);
+
+            case PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalNotExpression } notExpression:
+                return GetConstantCondition(notExpression.Operand) switch
+                {
+                    true => false,
+                    false => true,
+                    _ => null
+                };
+
+            case BinaryExpressionSyntax binaryExpression:
+                var left = GetConstantCondition(binaryExpression.Left);
+                var right = GetConstantCondition(binaryExpression.Right);
+                return binaryExpression.Kind() switch
+                {
+                    SyntaxKind.LogicalAndExpression => left switch
+                    {
+                        // The right operand is not evaluated by C# either.
+                        false => false,
+                        true => right,
+                        // The value of the left operand decides whether it is evaluated, so it stays.
+                        _ => null
+                    },
+                    SyntaxKind.LogicalOrExpression => left switch
+                    {
+                        // The right operand is not evaluated by C# either.
+                        true => true,
+                        false => right,
+                        // The value of the left operand decides whether it is evaluated, so it stays.
+                        _ => null
+                    },
+                    _ => null
+                };
+
+            default:
+                return null;
+        }
     }
 
     public override SyntaxNode? VisitBlock(BlockSyntax block)
@@ -135,7 +300,15 @@ sealed class FactoryRewriter(
                     }
                     else
                     {
-                        curStatement = (StatementSyntax)Visit(curStatement);
+                        // A statement can be removed by the rewrite, for example an if statement
+                        // whose condition is a constant after the rewrite of ctx.IsLockRequired, see #205.
+                        var visited = Visit(curStatement) as StatementSyntax;
+                        if (visited is null)
+                        {
+                            continue;
+                        }
+
+                        curStatement = visited;
                     }
 
                     statements.Add(curStatement);
@@ -154,11 +327,24 @@ sealed class FactoryRewriter(
         }
     }
 
+    private T ReplaceByBlockLambdaIfNeeded<T>(T node) where T: LambdaExpressionSyntax
+    {
+        if (_nestedFunctionCounter > 1 && node.ExpressionBody is {} expressionBody && GetContextAction(expressionBody) is not null)
+        {
+            node = (T)node.WithExpressionBody(null).WithBlock(
+                SyntaxFactory.Block(
+                    SyntaxFactory.ExpressionStatement(expressionBody).WithLeadingTrivia(SyntaxFactory.LineFeed).WithTrailingTrivia(SyntaxFactory.LineFeed)
+                )
+            );
+        }
+
+        return node;
+    }
+
     public override SyntaxNode? VisitReturnStatement(ReturnStatementSyntax node)
     {
         if (_nestedFunctionCounter == 1 && node.Expression is {} returnBody)
         {
-            IsFinishMarkRequired = true;
             var prefix = GetPrefix(node);
             return SyntaxFactory.Block(
                     CreateAssignmentExpression(returnBody)
@@ -429,6 +615,23 @@ sealed class FactoryRewriter(
         return nearestLambda is null || ReferenceEquals(nearestLambda, _rootLambda);
     }
 
+    // The name of the lock that describes ctx.Lock in the factory, see #206.
+    private string GetLockName()
+    {
+        switch (_ctx)
+        {
+            // ctx.Lock is the lock of the instance that the factory creates.
+            case { InstanceLock: {} instanceLock, RootContext.Root.IsStatic: false }:
+                return instanceLock;
+
+            case {} codeCtx:
+                codeCtx.RootContext.LockIsInUse = true;
+                break;
+        }
+
+        return locks.GetContextLockName(_ctx?.RootContext.Root.IsStatic == true);
+    }
+
     private static bool LambdaDeclaresParameter(LambdaExpressionSyntax lambda, string name) =>
         lambda switch
         {
@@ -457,21 +660,7 @@ sealed class FactoryRewriter(
                     return SyntaxFactory.ParseExpression(consumer);
 
                 case nameof(IContext.Lock):
-                    switch (_ctx)
-                    {
-                        // ctx.Lock is the lock of the instance that the factory creates, see #206.
-                        case { InstanceLock: {} instanceLock, RootContext.Root.IsStatic: false }:
-                            return SyntaxFactory.ParseExpression(instanceLock);
-
-                        case {} codeCtx:
-                            codeCtx.RootContext.LockIsInUse = true;
-                            break;
-                    }
-
-                    var lockFieldName = _ctx?.RootContext.Root.IsStatic == true
-                        ? Names.PerResolveLockFieldName
-                        : Names.LockFieldName;
-                    return SyntaxFactory.IdentifierName(lockFieldName);
+                    return SyntaxFactory.ParseExpression(GetLockName());
 
                 case nameof(IContext.DependencyCount):
                     var dependencyCount = _ctx!.RootContext.Graph.Graph.TryGetInEdges(_ctx.VarInjection.Var.AbstractNode.Node, out var edges)
@@ -480,7 +669,12 @@ sealed class FactoryRewriter(
                     return SyntaxFactory.LiteralExpression(SyntaxKind.NumericLiteralExpression, SyntaxFactory.Literal(dependencyCount));
 
                 case nameof(IContext.IsLockRequired):
-                    return _ctx?.IsLockRequired == true
+                    // A nested lambda or a local function runs when it is called, that is, after the lock of the instance
+                    // is released, so it answers the same question the code of such a function asks itself, see #205.
+                    var isLockRequired = _nestedFunctionCounter > 1
+                        ? _ctx?.RootContext.IsThreadSafeEnabled == true
+                        : _ctx?.IsLockRequired == true;
+                    return isLockRequired
                         ? SyntaxFactory.LiteralExpression(SyntaxKind.TrueLiteralExpression,  SyntaxFactory.Token(SyntaxKind.TrueKeyword))
                         : SyntaxFactory.LiteralExpression(SyntaxKind.FalseLiteralExpression, SyntaxFactory.Token(SyntaxKind.FalseKeyword));
 
