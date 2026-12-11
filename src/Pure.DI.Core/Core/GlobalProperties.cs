@@ -26,7 +26,8 @@ sealed class GlobalProperties : IGlobalProperties
 
         _aiAssistFactsPath = new Lazy<string>(() =>
             options.GlobalOptions.TryGetValue(AiAssistFactsPathProperty, out var factsPath)
-                ? factsPath
+            && !string.IsNullOrWhiteSpace(factsPath)
+                ? factsPath.Trim()
                 : string.Empty);
 
         _culture = new Lazy<CultureInfo?>(() => {
