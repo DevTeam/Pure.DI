@@ -1276,6 +1276,25 @@ namespace Pure.DI
         /// </example>
         /// </summary>
         LocalFunctions,
+
+        /// <summary>
+        /// Enables or disables writing the dependency injection facts of every composition for AI coding agents. Default: <c>Off</c>. When enabled, the facts are written to <c>di.ndjson</c> in the folder named by the <c>AI_AssistFactsPath</c> MSBuild property, or to <c>obj/ai</c> next to the file that declares the setup. A failure to write the file never fails the compilation.
+        /// <example>
+        /// <code>
+        /// // AiAssist = On
+        /// DI.Setup("Composition")
+        ///     .Bind&lt;IDependency&gt;().To&lt;Dependency&gt;();
+        /// </code>
+        ///
+        /// or using the API call <see cref="IConfiguration.Hint"/>:
+        /// <code>
+        /// DI.Setup("Composition")
+        ///     .Hint(Hint.AiAssist, "On")
+        ///     .Bind&lt;IDependency&gt;().To&lt;Dependency&gt;();
+        /// </code>
+        /// </example>
+        /// </summary>
+        AiAssist,
     }
 
     /// <summary>

@@ -10,6 +10,7 @@ sealed class GlobalProperties : IGlobalProperties
     private readonly Lazy<int> _maxDependencies;
     private readonly Lazy<int> _maxMermaid;
     private readonly Lazy<string> _profilePath;
+    private readonly Lazy<string> _aiAssistFactsPath;
     private readonly Lazy<CultureInfo?> _culture;
 
     public GlobalProperties(IGeneratorOptions options)
@@ -21,6 +22,11 @@ sealed class GlobalProperties : IGlobalProperties
         _profilePath = new Lazy<string>(() =>
             options.GlobalOptions.TryGetValue(ProfilePathProperty, out var profilePath)
                 ? profilePath
+                : string.Empty);
+
+        _aiAssistFactsPath = new Lazy<string>(() =>
+            options.GlobalOptions.TryGetValue(AiAssistFactsPathProperty, out var factsPath)
+                ? factsPath
                 : string.Empty);
 
         _culture = new Lazy<CultureInfo?>(() => {
@@ -49,6 +55,11 @@ sealed class GlobalProperties : IGlobalProperties
 
     public bool TryGetProfilePath(out string path) =>
         !string.IsNullOrWhiteSpace(path = _profilePath.Value);
+
+    // An empty value is not a fact about the project: the exporter then falls back to obj/ai
+    // next to the file that declares the setup.
+    public bool TryGetAiAssistFactsPath(out string path) =>
+        !string.IsNullOrWhiteSpace(path = _aiAssistFactsPath.Value);
 
     private static Lazy<int> CreateLazyIntProperty(IGeneratorOptions options, string propertyKey, int minValue, int defaultValue) =>
         new(() => {

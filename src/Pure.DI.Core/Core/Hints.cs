@@ -96,6 +96,10 @@ sealed class Hints : ConcurrentDictionary<Hint, LinkedList<string>>, IHints
     public LocalFunctionsMode LocalFunctions =>
         GetEnumHint(Hint.LocalFunctions, LocalFunctionsMode.Auto);
 
+    // Off by default: a project that never asked for the facts must compile exactly as before.
+    public bool IsAiAssistEnabled =>
+        IsEnabled(Hint.AiAssist, SettingState.Off);
+
     private bool IsEnabled(Hint hint, SettingState defaultValue) =>
         GetEnumHint(hint, defaultValue) == SettingState.On;
 

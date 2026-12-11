@@ -63,4 +63,6 @@ interface IHints : IReadOnlyDictionary<Hint, LinkedList<string>>
     string ScopeMethodName { get; }
 
     LocalFunctionsMode LocalFunctions { get; }
+
+    bool IsAiAssistEnabled { get; }
 }

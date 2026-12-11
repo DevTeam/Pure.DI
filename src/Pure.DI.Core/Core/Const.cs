@@ -1,4 +1,4 @@
-﻿namespace Pure.DI.Core;
+namespace Pure.DI.Core;
 
 static class Const
 {
@@ -6,6 +6,14 @@ static class Const
     public const string LogFileProperty = "build_property.puredilogfile";
     public const string ProfilePathProperty = "build_property.purediprofilepath";
     public const string CultureProperty = "build_property.puredipculture";
+
+    // Roslyn lowercases a build property name, so the MSBuild property AI_AssistFactsPath arrives
+    // as this key. The facts go to obj/ai of the project when the property is not set.
+    public const string AiAssistFactsPathProperty = "build_property.ai_assistfactspath";
+    public const string AiAssistFactsFileName = "di.ndjson";
+    public const string AiAssistFactsDirectory = "obj/ai";
+    public const string AiAssistGeneratorName = "Pure.DI";
+    public const int AiAssistFactsSchemaVersion = 1;
 
     public const int MaxStackalloc = 32;
 

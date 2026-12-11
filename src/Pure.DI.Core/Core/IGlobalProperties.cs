@@ -13,4 +13,6 @@ interface IGlobalProperties
     CultureInfo? Culture { get; }
 
     bool TryGetProfilePath(out string path);
+
+    bool TryGetAiAssistFactsPath(out string path);
 }
