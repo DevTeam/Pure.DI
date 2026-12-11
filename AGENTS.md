@@ -6,6 +6,10 @@ The consumer-facing agent guidance lives in `agent-context/`. Both project templ
 
 Use `dotnet run --project ./build -- check` for the repository validation workflow. For a focused change, build and test the affected project first.
 
+## Facts for an assistant
+
+`Hint.AiAssist` (`Off` by default) makes the generator write the compositions of a project to `di.ndjson`, which AI.Assist reads into its code map. The format is owned by AI.Assist and documented in its repository; the generator writes it with `Core/AiAssist/AiFactsWriter.cs` and does **not** reference the format package, because the analyzer must not ship a second compiler or `System.Text.Json` into the compiler process. `tests/Pure.DI.Tests` does reference `AI.Assist.Abstractions` and is the only place that checks the output against the real reader and writer of the format: when the format changes, update `AiFactsWriter` there and let that test prove the bytes still match. The path comes from `build_property.ai_assistfactspath`, published by AI.Assist, with a fallback of `obj/ai/<Project>/di.ndjson` built from `ProjectDir`, `BaseIntermediateOutputPath` and `MSBuildProjectName`, so `build/Pure.DI.Generator.props` must keep publishing the last two as `CompilerVisibleProperty`.
+
 To see how a change affects the generated code, run `tests/Pure.DI.IntegrationTests` before and after it with the `PUREDI_DUMP_DIR` environment variable set to a different directory each time, then compare the directories. Each test writes its generated code to a file named after its sources. For the usage scenarios, build `tests/Pure.DI.UsageTests` with `-p:EmitCompilerGeneratedFiles=true -p:CompilerGeneratedFilesOutputPath=<directory>`.
 
 ## Code style rules for reviewers and agents

@@ -872,6 +872,7 @@ DI.Setup("Composition")
 | [SystemThreadingLock](#systemthreadinglock-hint)                                                                                     | _On_ or _Off_                              |            | _On_      |
 | [ScopeMethodName](#scopemethodname-hint)                                                                                             | Method name                                |            |           |
 | [LocalFunctions](#localfunctions-hint)                                                                                               | _Auto_, _On_ or _Off_                      |            | _Auto_    |
+| [AiAssist](#aiassist-hint)                                                                                                           | _On_ or _Off_                              |            | _Off_     |
 
 The list of hints will be gradually expanded to meet the needs and desires for fine-tuning code generation. Please feel free to add your ideas.
 
@@ -1566,6 +1567,23 @@ DI.Setup("Composition")
     .Bind<IService>().To<Service>()
     .Root<IService>("MyService");
 ```
+
+### AiAssist Hint
+
+Writes the facts of every composition of the project to a line-delimited JSON file, so an assistant or another tool can read the object graph without parsing the generated code. It is _Off_ by default, and the generated code is the same either way: the hint only adds a report.
+
+```c#
+// AiAssist = On
+DI.Setup("Composition")
+    .Bind<IService>().To<Service>()
+    .Root<IService>("Root");
+```
+
+The file is `di.ndjson` in the work directory of [AI.Assist](https://github.com/DevTeam/AI.Assist), which publishes it as the MSBuild property `AI_AssistFactsPath`. Without that tool the generator derives the path from the project: `obj/ai/<Project>/di.ndjson`. The file is replaced whole on every build that changes a composition, and a project with no compositions still gets the file with only its `meta` line, so a reader is never left with facts of a previous build.
+
+The format is one JSON object per line: a `meta` line with the schema version, the generator version, the assembly, the fingerprint of the records and the number of compositions, followed by `setup`, `root`, `binding`, `edge` and `diagnostic` records ordered by kind and composition. Type names are written the way the generator prints them, without `global::`; a diagnostic is identified by its `id` rather than by its localized text; the file carries no absolute paths, dates, machine names or culture-dependent text, so two builds of one commit produce the same bytes. The fingerprint is the SHA256 of the record lines, which is what a snapshot compares to tell whether its copy is current. The record reference is maintained by AI.Assist, which owns the format.
+
+A failed write never fails the build: the facts are a report, so a locked file or a missing directory leaves the composition compiling as usual.
 
 </details>
 
