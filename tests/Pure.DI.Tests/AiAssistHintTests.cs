@@ -104,12 +104,80 @@ public class AiAssistHintTests
         path.ShouldBeEmpty();
     }
 
-    private static GlobalProperties Options(string key, string? value)
+    /// <summary>
+    /// Without the AI tool the path is derived from the project: the intermediate output directory,
+    /// then <c>ai</c>, then the project name, which is the second place the reader looks in.
+    /// </summary>
+    [Fact]
+    public void ShouldDeriveTheFactsPathFromTheProject()
+    {
+        // Given
+        var options = Options(
+            (Const.ProjectDirProperty, "d:/repo/src/App/"),
+            (Const.IntermediateOutputPathProperty, "obj/Debug/net9.0/"),
+            (Const.ProjectNameProperty, "App"));
+
+        // When
+        var isSet = options.TryGetAiAssistFallbackPath(out var path);
+
+        // Then
+        isSet.ShouldBeTrue();
+        path.Replace('\\', '/').ShouldBe("d:/repo/src/App/obj/Debug/net9.0/ai/App/di.ndjson");
+    }
+
+    [Fact]
+    public void ShouldUseAnAbsoluteIntermediatePathAsIs()
+    {
+        // Given
+        var options = Options(
+            (Const.ProjectDirProperty, "d:/repo/src/App/"),
+            (Const.IntermediateOutputPathProperty, "d:/build/artifacts/obj/App/"),
+            (Const.ProjectNameProperty, "App"));
+
+        // When
+        var isSet = options.TryGetAiAssistFallbackPath(out var path);
+
+        // Then
+        isSet.ShouldBeTrue();
+        path.Replace('\\', '/').ShouldBe("d:/build/artifacts/obj/App/ai/App/di.ndjson");
+    }
+
+    [Theory]
+    [InlineData(Const.ProjectDirProperty)]
+    [InlineData(Const.IntermediateOutputPathProperty)]
+    [InlineData(Const.ProjectNameProperty)]
+    public void ShouldNotGuessTheFactsPathWhenAPropertyIsMissing(string missing)
+    {
+        // Given
+        var pairs = new List<(string, string)>
+        {
+            (Const.ProjectDirProperty, "d:/repo/src/App/"),
+            (Const.IntermediateOutputPathProperty, "obj/"),
+            (Const.ProjectNameProperty, "App")
+        };
+        pairs.RemoveAll(i => i.Item1 == missing);
+        var options = Options([..pairs]);
+
+        // When
+        var isSet = options.TryGetAiAssistFallbackPath(out var path);
+
+        // Then
+        isSet.ShouldBeFalse();
+        path.ShouldBeEmpty();
+    }
+
+    private static GlobalProperties Options(string key, string? value) =>
+        Options(value is null ? [] : [(key, value)]);
+
+    private static GlobalProperties Options(params (string Key, string? Value)[] pairs)
     {
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (value is not null)
+        foreach (var (key, value) in pairs)
         {
-            values[key] = value;
+            if (value is not null)
+            {
+                values[key] = value;
+            }
         }
 
         var globalOptions = new Mock<AnalyzerConfigOptions>();
