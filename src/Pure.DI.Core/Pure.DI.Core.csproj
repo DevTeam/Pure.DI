@@ -5,6 +5,13 @@
         <RootNamespace>$(BasePackageId)</RootNamespace>
         <DefineConstants>$(DefineConstants);PUREDI_API_SUPPRESSION;PUREDI_API_V1</DefineConstants>
         <DocumentationFile>Pure.DI.xml</DocumentationFile>
+        <!--
+        The format assembly is not strong named, and this one is. The compiler loads both into its own
+        load context, where the strong name of a reference decides nothing about which copy is used, so
+        the warning describes a signing policy rather than a defect here. Signing the format assembly is
+        a decision for the package that ships it, not for the consumer.
+        -->
+        <NoWarn>$(NoWarn);CS8002</NoWarn>
     </PropertyGroup>
 
     <ItemGroup>
@@ -14,6 +21,12 @@
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
         <PackageReference Include="IndexRange" Version="1.1.1" />
+        <!--
+        The format of the DI facts and of the code map. It carries no compiler API, so the generator
+        takes only the NDJSON writer, the hashing and the record shapes: referencing AI.Assist.Core
+        here would bring a second Roslyn into the compiler process.
+        -->
+        <PackageReference Include="AI.Assist.Abstractions" Version="1.0.0" PrivateAssets="all"/>
         <Compile Update="Components\Api.g.cs">
             <AutoGen>True</AutoGen>
             <DesignTime>True</DesignTime>

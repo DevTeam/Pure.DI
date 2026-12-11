@@ -89,14 +89,29 @@ sealed class AiFactsPayload(
 /// a <see cref="CompositionCode"/> maps to a root, a binding or an edge, and it deliberately knows
 /// nothing about the file format: a sink renders what this class gathered.
 /// </summary>
-sealed class AiFactsCollector(
-    ITypeResolver typeResolver,
-    IFastBuilder<ContractsBuildContext, ISet<Injection>> contractsBuilder,
-    IInformation information)
+sealed class AiFactsCollector(IInformation information)
+    : IObserver<LogEntry>
 {
     private readonly List<AiComposition> _compositions = [];
 
     private readonly List<AiDiagnostic> _diagnostics = [];
+
+    /// <summary>
+    /// Clears what an earlier run gathered. The generator may be reused for several compilations in one
+    /// process, and facts of two compilations in one file would describe neither of them.
+    /// </summary>
+    public void Reset()
+    {
+        _compositions.Clear();
+        _diagnostics.Clear();
+        Assembly = string.Empty;
+    }
+
+    private static readonly SymbolDisplayFormat TypeFormat = SymbolDisplayFormat.FullyQualifiedFormat
+        .WithGlobalNamespaceStyle(SymbolDisplayGlobalNamespaceStyle.Omitted)
+        .WithMiscellaneousOptions(
+            SymbolDisplayFormat.FullyQualifiedFormat.MiscellaneousOptions
+            | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 
     public string Assembly { get; private set; } = string.Empty;
 
@@ -104,6 +119,18 @@ sealed class AiFactsCollector(
 
     /// <summary>True when a run described no composition at all, so nothing about the graph is known.</summary>
     public bool IsEmpty => _compositions.Count == 0;
+
+    /// <summary>Keeps a diagnostic the generator reported while building a composition.</summary>
+    public void OnNext(LogEntry value) =>
+        AddDiagnostic(value);
+
+    public void OnCompleted()
+    {
+    }
+
+    public void OnError(Exception error)
+    {
+    }
 
     /// <summary>Keeps a diagnostic the generator reported while building a composition.</summary>
     public void AddDiagnostic(in LogEntry entry)
@@ -134,7 +161,7 @@ sealed class AiFactsCollector(
         {
             facts.Roots.Add(new AiRoot(
                 root.IsPublic ? root.Name : string.Empty,
-                TypeName(setup, root.Injection.Type),
+                TypeName(root.Injection.Type),
                 root.IsPublic,
                 root.RootArgs.Length));
         }
@@ -151,20 +178,20 @@ sealed class AiFactsCollector(
 
             facts.Bindings.Add(new AiBinding(
                 node.BindingId,
-                Contracts(setup, node),
+                Contracts(node),
                 BindingTag(node),
                 node.Lifetime.ToString(),
-                TypeName(setup, node.Type),
+                TypeName(node.Type),
                 SourceOf(node)));
         }
 
         foreach (var edge in graph.Edges)
         {
             facts.Edges.Add(new AiEdge(
-                TypeName(setup, edge.Source.Type),
-                TypeName(setup, edge.Injection.Type),
+                TypeName(edge.Source.Type),
+                TypeName(edge.Injection.Type),
                 TagOf(edge.Injection.Tag),
-                TypeName(setup, edge.Target.Type),
+                TypeName(edge.Target.Type),
                 edge.Position));
         }
 
@@ -175,21 +202,30 @@ sealed class AiFactsCollector(
     public AiFactsPayload ToPayload() =>
         new(GeneratorVersion, Assembly, _compositions, _diagnostics);
 
-    private List<string> Contracts(MdSetup setup, DependencyNode node)
+    private List<string> Contracts(DependencyNode node)
     {
         var contracts = new List<string>();
-        foreach (var contract in contractsBuilder.Build(new ContractsBuildContext(node.Binding, MdTag.ContextTag, null)))
+        foreach (var contract in node.Binding.Contracts)
         {
-            contracts.Add(TypeName(setup, contract.Type));
+            if (contract.ContractType is {} type)
+            {
+                contracts.Add(TypeName(type));
+            }
         }
 
         contracts.Sort(StringComparer.Ordinal);
         return contracts;
     }
 
-    private string TypeName(MdSetup setup, ITypeSymbol type)
+    /// <summary>
+    /// The name of a type as a reader of the facts sees it: the namespaces are kept, the
+    /// <c>global::</c> prefix is not, and a nullable reference type keeps its <c>?</c>. The generator
+    /// prints a type this way in the comments of the generated code, so a reader matches the facts
+    /// with the code by the same spelling.
+    /// </summary>
+    private static string TypeName(ITypeSymbol type)
     {
-        var name = typeResolver.Resolve(setup, type).Name;
+        var name = type.ToDisplayString(TypeFormat);
         return name.StartsWith(Names.GlobalNamespacePrefix, StringComparison.Ordinal)
             ? name.Substring(Names.GlobalNamespacePrefix.Length)
             : name;
@@ -237,15 +273,23 @@ interface IAiFactsSink
 sealed class AiFactsExporter(
     IAiFactsSink sink,
     IGlobalProperties globalProperties,
-    ILogger logger)
+    IObserver<LogEntry> logObserver)
 {
     /// <summary>
     /// Writes the facts that <paramref name="collector"/> gathered. A failure of the file system never
     /// fails the compilation: the facts are a convenience, the generated code is the product.
     /// </summary>
-    public void Export(AiFactsCollector collector, IReadOnlyList<CompositionCode> compositions)
+    public void Export(IReadOnlyCollection<CompositionCode> compositions, AiFactsCollector collector)
     {
-        var directory = Directory(collector, compositions);
+        // The hint belongs to a setup, not to a project, so a run exports when at least one of the
+        // compositions asked for the facts. Nothing is written and nothing is deleted otherwise: a
+        // file left by an earlier build with the hint on stays as it was.
+        if (!IsRequested(compositions))
+        {
+            return;
+        }
+
+        var directory = Directory(compositions);
         if (directory.Length == 0)
         {
             return;
@@ -253,13 +297,19 @@ sealed class AiFactsExporter(
 
         try
         {
+            collector.Reset();
+            foreach (var composition in compositions)
+            {
+                collector.Collect(composition);
+            }
+
             sink.Write(Path.Combine(directory, Const.AiAssistFactsFileName), collector.ToPayload());
         }
         catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
         {
             // A locked or read-only directory is not a defect of the composition, so the message is
             // informational and names the directory, which is what makes a wrong path discoverable.
-            logger.Log(new LogEntry
+            logObserver.OnNext(new LogEntry
             {
                 Message = $"Unable to write the AI facts to \"{directory}\": {exception.Message}",
                 Severity = DiagnosticSeverity.Info
@@ -267,18 +317,24 @@ sealed class AiFactsExporter(
         }
     }
 
-    private string Directory(AiFactsCollector collector, IReadOnlyList<CompositionCode> compositions)
+    private static bool IsRequested(IReadOnlyCollection<CompositionCode> compositions)
+    {
+        foreach (var composition in compositions)
+        {
+            if (composition.Hints.IsAiAssistEnabled)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private string Directory(IReadOnlyCollection<CompositionCode> compositions)
     {
         if (globalProperties.TryGetAiAssistFactsPath(out var configured))
         {
             return configured;
-        }
-
-        // Nothing was configured, so a project without a composition would need a guess: writing
-        // nothing is the honest answer, because no source file names a directory to write next to.
-        if (collector.IsEmpty)
-        {
-            return string.Empty;
         }
 
         return DefaultDirectory(compositions);
@@ -289,7 +345,7 @@ sealed class AiFactsExporter(
     /// that declares the setup. A source generator knows the directory of a source file and nothing
     /// about the intermediate output of the project, so the source is the only anchor it has.
     /// </summary>
-    private static string DefaultDirectory(IReadOnlyList<CompositionCode> compositions)
+    private static string DefaultDirectory(IReadOnlyCollection<CompositionCode> compositions)
     {
         foreach (var composition in compositions)
         {
