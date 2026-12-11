@@ -23,10 +23,7 @@ sealed class CodeGenerator(
     // describe its own bookkeeping as if it were a service of the container.
     private readonly AiFactsCollector _aiFacts = new(new Information(typeof(Generator).Assembly));
 
-    private readonly AiFactsExporter _aiFactsExporter = new(
-        new AiFactsSink(new AI.Assist.Abstractions.NdJson(), new AI.Assist.Abstractions.Hashing()),
-        globalProperties,
-        logObserver);
+    private readonly AiFactsExporter _aiFactsExporter = new(globalProperties, logObserver);
 
     public Unit Build(IEnumerable<SyntaxUpdate> updates)
     {

@@ -1,7 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+    <PropertyGroup>
+        <!--
+        The test checks the facts text against the reader of the format, so it references the format
+        assembly, which is not strong named while this assembly is. Nothing is shipped from this
+        project, so its signing policy has no consumer to protect.
+        -->
+        <NoWarn>$(NoWarn);CS8002</NoWarn>
+    </PropertyGroup>
+
     <ItemGroup>
         <ProjectReference Include="..\..\src\Pure.DI.Core\Pure.DI.Core.csproj"/>
+        <PackageReference Include="AI.Assist.Abstractions" Version="1.0.0"/>
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
         <PackageReference Include="Shouldly" Version="4.3.0"/>
         <PackageReference Include="Moq" Version="4.21.0" />

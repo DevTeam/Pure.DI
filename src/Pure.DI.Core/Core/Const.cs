@@ -11,9 +11,13 @@ static class Const
     // as this key. The facts go to obj/ai of the project when the property is not set.
     public const string AiAssistFactsPathProperty = "build_property.ai_assistfactspath";
     public const string AiAssistFactsFileName = "di.ndjson";
-    public const string AiAssistFactsDirectory = "obj/ai";
-    public const string AiAssistGeneratorName = "Pure.DI";
-    public const int AiAssistFactsSchemaVersion = 1;
+
+    // The fallback folder of the facts: <project>/<intermediate>/ai/<project>/di.ndjson. The SDK
+    // publishes ProjectDir on its own; the other two are published by the props file of the package.
+    public const string ProjectDirProperty = "build_property.projectdir";
+    public const string IntermediateOutputPathProperty = "build_property.baseintermediateoutputpath";
+    public const string ProjectNameProperty = "build_property.msbuildprojectname";
+    public const string AiAssistFactsDirectory = "ai";
 
     public const int MaxStackalloc = 32;
 

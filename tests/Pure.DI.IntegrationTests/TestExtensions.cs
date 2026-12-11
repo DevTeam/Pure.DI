@@ -159,12 +159,21 @@ public static partial class TestExtensions
         }
         // .Check(stdOut, options);
 
-        var globalOptions = new TestAnalyzerConfigOptions(new Dictionary<string, string>
+        var globalOptionsMap = new Dictionary<string, string>
         {
             { Const.SeverityProperty, nameof(DiagnosticSeverity.Info) },
             { Const.LogFileProperty, ".logs\\IntegrationTests.log" },
             { Const.CultureProperty, options?.Culture ?? CultureInfo.CurrentUICulture.Name }
-        });
+        };
+
+        // The facts of a composition go next to the setup when the build names no directory, and the
+        // sources of a test have no path, so a test that reads the facts has to name a directory.
+        if (runOptions.AiAssistFactsPath is { Length: > 0 } aiAssistFactsPath)
+        {
+            globalOptionsMap[Const.AiAssistFactsPathProperty] = aiAssistFactsPath;
+        }
+
+        var globalOptions = new TestAnalyzerConfigOptions(globalOptionsMap);
 
         var generatedSources = new List<Source>();
         var contextOptions = new Mock<IGeneratorOptions>();

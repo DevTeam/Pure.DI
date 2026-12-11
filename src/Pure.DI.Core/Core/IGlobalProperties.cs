@@ -15,4 +15,6 @@ interface IGlobalProperties
     bool TryGetProfilePath(out string path);
 
     bool TryGetAiAssistFactsPath(out string path);
+
+    bool TryGetAiAssistFallbackPath(out string path);
 }

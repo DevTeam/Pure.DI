@@ -24,6 +24,12 @@
         <ProjectReference Include="..\Pure.DI.Core\Pure.DI.Core.csproj"/>
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="$(AnalyzerRoslynPackageVersion)" PrivateAssets="all"/>
         <None Include="$(OutDir)\**\*.*" Pack="true" PackagePath="analyzers/dotnet/roslyn$(AnalyzerRoslynVersion)/cs" Visible="false"/>
+        <!--
+        The generator writes the facts itself and references no format package, so its analyzer folder
+        holds only the generator and no second compiler. The props file tells the compiler the two
+        project properties the fallback folder of the facts is built from.
+        -->
+        <None Include="build\$(PackageId).props" Pack="true" PackagePath="buildTransitive\$(PackageId).props" Visible="false"/>
     </ItemGroup>
 
 </Project>

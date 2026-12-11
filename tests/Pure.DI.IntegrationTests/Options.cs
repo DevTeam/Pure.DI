@@ -8,7 +8,8 @@ record Options(
     bool CheckCompilationErrors = true,
     ImmutableArray<string> PreprocessorSymbols = default,
     string? Culture = "",
-    ImmutableArray<MetadataReference> MetadataReferences = default)
+    ImmutableArray<MetadataReference> MetadataReferences = default,
+    string? AiAssistFactsPath = null)
 {
     // LanguageVersion.CSharp12 was added in Roslyn 4.8, so the tests compiled against Roslyn 4.3
     // run with the newest language version that its parser knows.

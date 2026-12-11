@@ -1,0 +1,14 @@
+<Project>
+
+    <ItemGroup>
+        <!--
+        When the AI tool is installed it publishes the path of the facts itself, and the generator
+        writes there. Without the tool the generator derives the path from the project, and a compiler
+        sees no MSBuild property unless it is listed here: the intermediate output directory and the
+        project name are the two it needs. The project directory is published by the .NET SDK itself.
+        -->
+        <CompilerVisibleProperty Include="BaseIntermediateOutputPath"/>
+        <CompilerVisibleProperty Include="MSBuildProjectName"/>
+    </ItemGroup>
+
+</Project>

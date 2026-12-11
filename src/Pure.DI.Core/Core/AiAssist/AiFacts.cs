@@ -154,10 +154,10 @@ sealed class AiFactsCollector(IInformation information)
         var facts = new AiComposition(setup.Name.FullName);
         var graph = composition.Source.Graph;
 
-        // The roots of the graph carry the anonymous ones too, and a consumer that asks by name only
-        // sees the public ones; the flag says which is which, so both are worth reporting.
-        var roots = composition.Source.Roots.IsDefaultOrEmpty ? composition.PublicRoots : composition.Source.Roots;
-        foreach (var root in roots)
+        // The roots of the composition are the ones the code generator already described: the graph
+        // itself knows a root before the arguments of its method are computed, so the graph would
+        // report every root as a property.
+        foreach (var root in composition.PublicRoots)
         {
             facts.Roots.Add(new AiRoot(
                 root.IsPublic ? root.Name : string.Empty,
@@ -167,11 +167,13 @@ sealed class AiFactsCollector(IInformation information)
         }
 
         // A node is listed once per binding, however many paths reach it: the facts describe the
-        // container, not the number of places a consumer happens to ask for an instance.
+        // container, not the number of places a consumer happens to ask for an instance. A binding
+        // without a contract describes a root that the composition generates for itself, and the roots
+        // are reported above, so repeating it here as an anonymous binding would add noise.
         var bindings = new HashSet<int>();
         foreach (var node in graph.Vertices)
         {
-            if (!bindings.Add(node.BindingId))
+            if (!bindings.Add(node.BindingId) || node.Binding.Contracts.IsDefaultOrEmpty)
             {
                 continue;
             }
@@ -185,13 +187,15 @@ sealed class AiFactsCollector(IInformation information)
                 SourceOf(node)));
         }
 
+        // In the graph of the generator the target of an edge is the consumer and the source is what
+        // the container supplies, which is the opposite of how an reader names the two ends.
         foreach (var edge in graph.Edges)
         {
             facts.Edges.Add(new AiEdge(
-                TypeName(edge.Source.Type),
+                TypeName(edge.Target.Type),
                 TypeName(edge.Injection.Type),
                 TagOf(edge.Injection.Tag),
-                TypeName(edge.Target.Type),
+                TypeName(edge.Source.Type),
                 edge.Position));
         }
 
@@ -237,9 +241,22 @@ sealed class AiFactsCollector(IInformation information)
         : node.Implementation is not null ? "constructor"
         : "implementation";
 
-    /// <summary>The tag of the binding itself, which is the first tag the binding was declared with.</summary>
-    private static string? BindingTag(DependencyNode node) =>
-        node.Binding.Tags.IsDefaultOrEmpty ? null : TagOf(node.Binding.Tags[0].Value);
+    /// <summary>The tag of the binding, which a contract of the binding was declared with.</summary>
+    private static string? BindingTag(DependencyNode node)
+    {
+        foreach (var contract in node.Binding.Contracts)
+        {
+            foreach (var tag in contract.Tags)
+            {
+                if (TagOf(tag.Value) is {} value)
+                {
+                    return value;
+                }
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// The tag as a reader sees it. A tag declared on injection sites is not a tag of a binding, so it
@@ -256,25 +273,16 @@ sealed class AiFactsCollector(IInformation information)
 }
 
 /// <summary>
-/// The destination of the collected facts. The exporter decides what the facts are and where they go;
-/// a sink decides only how they reach the disk, so the graph walk and the choice of a path can be
-/// checked without the format assembly, which is the only thing that knows the file layout.
-/// </summary>
-interface IAiFactsSink
-{
-    /// <summary>Writes the facts of one generation run. One project keeps one facts file.</summary>
-    void Write(string path, AiFactsPayload payload);
-}
-
-/// <summary>
-/// Writes the facts of the compositions of one generation run. The class owns two decisions the format
-/// must not make: whether to write at all and which directory the file goes to.
+/// Writes the facts of the compositions of one generation run. The class owns the three decisions
+/// around the file: whether to write at all, which path it goes to, and what to do when the file
+/// system refuses it.
 /// </summary>
 sealed class AiFactsExporter(
-    IAiFactsSink sink,
     IGlobalProperties globalProperties,
     IObserver<LogEntry> logObserver)
 {
+    private readonly AiFactsWriter _writer = new();
+
     /// <summary>
     /// Writes the facts that <paramref name="collector"/> gathered. A failure of the file system never
     /// fails the compilation: the facts are a convenience, the generated code is the product.
@@ -289,8 +297,8 @@ sealed class AiFactsExporter(
             return;
         }
 
-        var directory = Directory(compositions);
-        if (directory.Length == 0)
+        var path = Path(compositions);
+        if (path.Length == 0)
         {
             return;
         }
@@ -303,15 +311,25 @@ sealed class AiFactsExporter(
                 collector.Collect(composition);
             }
 
-            sink.Write(Path.Combine(directory, Const.AiAssistFactsFileName), collector.ToPayload());
+            var payload = collector.ToPayload();
+
+            // A file whose assembly is unknown cannot be matched with the project that reads it, and
+            // a reader would refuse it, so such a run writes nothing at all rather than a file that
+            // is guaranteed to be rejected.
+            if (payload.Assembly.Length == 0)
+            {
+                return;
+            }
+
+            _writer.Write(path, _writer.Render(payload));
         }
         catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
         {
             // A locked or read-only directory is not a defect of the composition, so the message is
-            // informational and names the directory, which is what makes a wrong path discoverable.
+            // informational and names the path, which is what makes a wrong path discoverable.
             logObserver.OnNext(new LogEntry
             {
-                Message = $"Unable to write the AI facts to \"{directory}\": {exception.Message}",
+                Message = $"Unable to write the AI facts to \"{path}\": {exception.Message}",
                 Severity = DiagnosticSeverity.Info
             });
         }
@@ -330,38 +348,25 @@ sealed class AiFactsExporter(
         return false;
     }
 
-    private string Directory(IReadOnlyCollection<CompositionCode> compositions)
+    /// <summary>
+    /// The file the facts go to. The build names it when the AI tool is installed, so the generator and
+    /// the reader agree on one place; otherwise it is derived from the intermediate output of the
+    /// project, which is the second place the reader looks in.
+    /// </summary>
+    private string Path(IReadOnlyCollection<CompositionCode> compositions)
     {
         if (globalProperties.TryGetAiAssistFactsPath(out var configured))
         {
             return configured;
         }
 
-        return DefaultDirectory(compositions);
-    }
-
-    /// <summary>
-    /// The directory the facts go to when the build did not name one: <c>obj/ai</c> next to the file
-    /// that declares the setup. A source generator knows the directory of a source file and nothing
-    /// about the intermediate output of the project, so the source is the only anchor it has.
-    /// </summary>
-    private static string DefaultDirectory(IReadOnlyCollection<CompositionCode> compositions)
-    {
-        foreach (var composition in compositions)
+        if (globalProperties.TryGetAiAssistFallbackPath(out var fallback))
         {
-            var path = composition.Setup.Source.SyntaxTree.FilePath;
-            if (string.IsNullOrEmpty(path))
-            {
-                continue;
-            }
-
-            var fileDirectory = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(fileDirectory))
-            {
-                return Path.Combine(fileDirectory!, Const.AiAssistFactsDirectory);
-            }
+            return fallback;
         }
 
+        // Neither a path nor the properties the fallback is built from: a test compiles sources
+        // without a project, and writing next to them would guess a place the reader never looks at.
         return string.Empty;
     }
 }
