@@ -27,9 +27,11 @@
         <!--
         The generator writes the facts itself and references no format package, so its analyzer folder
         holds only the generator and no second compiler. The props file tells the compiler the two
-        project properties the fallback folder of the facts is built from.
+        project properties the fallback folder of the facts is built from. The name is fixed rather than
+        derived from the package id: the same source builds both the Pure.DI.Generator package and the
+        merged Pure.DI one, and NuGet imports every props file of the folder whatever it is called.
         -->
-        <None Include="build\$(PackageId).props" Pack="true" PackagePath="buildTransitive\$(PackageId).props" Visible="false"/>
+        <None Include="build\Pure.DI.Generator.props" Pack="true" PackagePath="buildTransitive\Pure.DI.Generator.props" Visible="false"/>
     </ItemGroup>
 
 </Project>
