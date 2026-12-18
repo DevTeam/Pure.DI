@@ -125,6 +125,30 @@ public class AiAssistHintTests
         path.Replace('\\', '/').ShouldBe("d:/repo/src/App/obj/Debug/net9.0/ai/App/di.ndjson");
     }
 
+    /// <summary>
+    /// A project built for several frameworks compiles the facts of each framework separately, so the
+    /// derived path has to name the framework. Without it every framework wrote the same
+    /// <c>di.ndjson</c> and the last build won, which made the graph a reader saw depend on the order
+    /// the frameworks finished in.
+    /// </summary>
+    [Fact]
+    public void ShouldDeriveTheFactsPathPerFramework()
+    {
+        // Given
+        var options = Options(
+            (Const.ProjectDirProperty, "d:/repo/src/App/"),
+            (Const.IntermediateOutputPathProperty, "obj/"),
+            (Const.ProjectNameProperty, "App"),
+            (Const.TargetFrameworkProperty, "net8.0"));
+
+        // When
+        var isSet = options.TryGetAiAssistFallbackPath(out var path);
+
+        // Then
+        isSet.ShouldBeTrue();
+        path.Replace('\\', '/').ShouldBe("d:/repo/src/App/obj/ai/App/net8.0/di.ndjson");
+    }
+
     [Fact]
     public void ShouldUseAnAbsoluteIntermediatePathAsIs()
     {

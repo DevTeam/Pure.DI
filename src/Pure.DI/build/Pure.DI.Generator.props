@@ -9,6 +9,12 @@
         -->
         <CompilerVisibleProperty Include="BaseIntermediateOutputPath"/>
         <CompilerVisibleProperty Include="MSBuildProjectName"/>
+
+        <!--
+        A project built for several frameworks compiles the facts of each of them, so the derived path
+        has to name the framework; without it every target wrote the same di.ndjson.
+        -->
+        <CompilerVisibleProperty Include="TargetFramework"/>
     </ItemGroup>
 
 </Project>

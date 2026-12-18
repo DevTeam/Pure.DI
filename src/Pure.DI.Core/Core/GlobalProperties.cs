@@ -33,8 +33,9 @@ sealed class GlobalProperties : IGlobalProperties
 
         _aiAssistFallbackPath = new Lazy<string>(() => {
             // The fallback is the folder the reader looks in when the build named no path: the
-            // intermediate output of the project, then ai, then the project name. Any part that the
-            // build did not publish makes the fallback unknown, which is better than a guess.
+            // intermediate output of the project, then ai, then the project name, then the framework.
+            // Any part that the build did not publish makes the fallback unknown, which is better than
+            // a guess; a project of one framework has no TargetFramework and keeps the old path.
             var projectDirectory = Value(options, ProjectDirProperty);
             var intermediate = Value(options, IntermediateOutputPathProperty);
             var projectName = Value(options, ProjectNameProperty);
@@ -47,7 +48,16 @@ sealed class GlobalProperties : IGlobalProperties
                 ? intermediate
                 : Path.Combine(projectDirectory, intermediate);
 
-            return Path.Combine(Path.Combine(Path.Combine(root, AiAssistFactsDirectory), projectName), AiAssistFactsFileName);
+            var folder = Path.Combine(Path.Combine(root, AiAssistFactsDirectory), projectName);
+            var framework = Value(options, TargetFrameworkProperty);
+            if (framework.Length > 0)
+            {
+                // A project built for several frameworks compiles the graph of each of them, so the
+                // facts of one framework must not replace the facts of another.
+                folder = Path.Combine(folder, framework);
+            }
+
+            return Path.Combine(folder, AiAssistFactsFileName);
         });
 
         _culture = new Lazy<CultureInfo?>(() => {
