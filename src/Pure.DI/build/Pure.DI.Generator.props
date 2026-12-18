@@ -12,9 +12,11 @@
 
         <!--
         A project built for several frameworks compiles the facts of each of them, so the derived path
-        has to name the framework; without it every target wrote the same di.ndjson.
+        has to name the framework; without it every target wrote the same di.ndjson. AI.Assist publishes
+        the value and leaves it empty for a project of one framework, so such a project keeps the path
+        it always had.
         -->
-        <CompilerVisibleProperty Include="TargetFramework"/>
+        <CompilerVisibleProperty Include="AI_AssistFramework"/>
     </ItemGroup>
 
 </Project>

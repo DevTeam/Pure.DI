@@ -19,8 +19,9 @@ static class Const
     public const string ProjectNameProperty = "build_property.msbuildprojectname";
 
     // A project built for several frameworks writes the facts of each of them into its own folder.
-    // Without the framework every target wrote the same file and the last build won.
-    public const string TargetFrameworkProperty = "build_property.targetframework";
+    // Without the framework every target wrote the same file and the last build won. A project of one
+    // framework gets an empty value from the props file, so its path stays the one it always had.
+    public const string TargetFrameworkProperty = "build_property.ai_assistframework";
     public const string AiAssistFactsDirectory = "ai";
 
     public const int MaxStackalloc = 32;
