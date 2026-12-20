@@ -113,12 +113,9 @@ sealed class AiFactsCollector(IInformation information)
             SymbolDisplayFormat.FullyQualifiedFormat.MiscellaneousOptions
             | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 
-    public string Assembly { get; private set; } = string.Empty;
+    private string Assembly { get; set; } = string.Empty;
 
-    public string GeneratorVersion => information.Version;
-
-    /// <summary>True when a run described no composition at all, so nothing about the graph is known.</summary>
-    public bool IsEmpty => _compositions.Count == 0;
+    private string GeneratorVersion => information.Version;
 
     /// <summary>Keeps a diagnostic the generator reported while building a composition.</summary>
     public void OnNext(LogEntry value) =>
@@ -133,7 +130,7 @@ sealed class AiFactsCollector(IInformation information)
     }
 
     /// <summary>Keeps a diagnostic the generator reported while building a composition.</summary>
-    public void AddDiagnostic(in LogEntry entry)
+    private void AddDiagnostic(in LogEntry entry)
     {
         // A message without an id is a note about the toolchain rather than a statement about the
         // graph, and an information message is not a fact a reader of the composition needs.
@@ -206,7 +203,7 @@ sealed class AiFactsCollector(IInformation information)
     public AiFactsPayload ToPayload() =>
         new(GeneratorVersion, Assembly, _compositions, _diagnostics);
 
-    private List<string> Contracts(DependencyNode node)
+    private static List<string> Contracts(DependencyNode node)
     {
         var contracts = new List<string>();
         foreach (var contract in node.Binding.Contracts)
@@ -231,7 +228,7 @@ sealed class AiFactsCollector(IInformation information)
     {
         var name = type.ToDisplayString(TypeFormat);
         return name.StartsWith(Names.GlobalNamespacePrefix, StringComparison.Ordinal)
-            ? name.Substring(Names.GlobalNamespacePrefix.Length)
+            ? name[Names.GlobalNamespacePrefix.Length..]
             : name;
     }
 
@@ -281,8 +278,6 @@ sealed class AiFactsExporter(
     IGlobalProperties globalProperties,
     IObserver<LogEntry> logObserver)
 {
-    private readonly AiFactsWriter _writer = new();
-
     /// <summary>
     /// Writes the facts that <paramref name="collector"/> gathered. A failure of the file system never
     /// fails the compilation: the facts are a convenience, the generated code is the product.
@@ -297,7 +292,7 @@ sealed class AiFactsExporter(
             return;
         }
 
-        var path = Path(compositions);
+        var path = Path();
         if (path.Length == 0)
         {
             return;
@@ -321,9 +316,9 @@ sealed class AiFactsExporter(
                 return;
             }
 
-            _writer.Write(path, _writer.Render(payload));
+            AiFactsWriter.Write(path, AiFactsWriter.Render(payload));
         }
-        catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // A locked or read-only directory is not a defect of the composition, so the message is
             // informational and names the path, which is what makes a wrong path discoverable.
@@ -353,20 +348,17 @@ sealed class AiFactsExporter(
     /// the reader agree on one place; otherwise it is derived from the intermediate output of the
     /// project, which is the second place the reader looks in.
     /// </summary>
-    private string Path(IReadOnlyCollection<CompositionCode> compositions)
+    private string Path()
     {
         if (globalProperties.TryGetAiAssistFactsPath(out var configured))
         {
             return configured;
         }
 
-        if (globalProperties.TryGetAiAssistFallbackPath(out var fallback))
-        {
-            return fallback;
-        }
-
         // Neither a path nor the properties the fallback is built from: a test compiles sources
         // without a project, and writing next to them would guess a place the reader never looks at.
-        return string.Empty;
+        return globalProperties.TryGetAiAssistFallbackPath(out var fallback)
+            ? fallback
+            : string.Empty;
     }
 }

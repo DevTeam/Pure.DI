@@ -93,7 +93,7 @@ public class AiFactsWriterTests
         var records = Lines(Render(Payload(zeta, alpha))).Skip(1).ToList();
 
         // Then
-        records.ShouldBe(records.OrderBy(i => i, StringComparer.Ordinal).ToList());
+        records.ShouldBe([.. records.OrderBy(i => i, StringComparer.Ordinal)]);
         records[0].ShouldBe("{\"kind\":\"root\",\"composition\":\"Sample.Alpha\",\"name\":\"Root\",\"type\":\"Sample.IService\",\"isPublic\":true,\"args\":0}");
     }
 
@@ -144,12 +144,11 @@ public class AiFactsWriterTests
     {
         // Given
         var path = Files.Path();
-        var writer = new AiFactsWriter();
-        writer.Write(path, writer.Render(Payload(Composition("Sample.First"))));
+        AiFactsWriter.Write(path, AiFactsWriter.Render(Payload(Composition("Sample.First"))));
         var first = File.ReadAllText(path);
 
         // When
-        writer.Write(path, writer.Render(Payload(Composition("Sample.Second"))));
+        AiFactsWriter.Write(path, AiFactsWriter.Render(Payload(Composition("Sample.Second"))));
 
         // Then
         var second = File.ReadAllText(path);
@@ -163,10 +162,9 @@ public class AiFactsWriterTests
     {
         // Given
         var path = Files.Path();
-        var writer = new AiFactsWriter();
 
         // When
-        writer.Write(path, writer.Render(Payload(Composition("Sample.App.Composition"))));
+        AiFactsWriter.Write(path, AiFactsWriter.Render(Payload(Composition("Sample.App.Composition"))));
 
         // Then
         var bytes = File.ReadAllBytes(path);
@@ -184,17 +182,16 @@ public class AiFactsWriterTests
         // Given
         var first = Files.Path();
         var second = Files.Path();
-        var writer = new AiFactsWriter();
 
         // When
-        writer.Write(first, writer.Render(Payload(Composition("Sample.App.Composition"))));
-        writer.Write(second, writer.Render(Payload(Composition("Sample.App.Composition"))));
+        AiFactsWriter.Write(first, AiFactsWriter.Render(Payload(Composition("Sample.App.Composition"))));
+        AiFactsWriter.Write(second, AiFactsWriter.Render(Payload(Composition("Sample.App.Composition"))));
 
         // Then
         File.ReadAllText(first).ShouldBe(File.ReadAllText(second));
     }
 
-    private static string Render(AiFactsPayload payload) => new AiFactsWriter().Render(payload);
+    private static string Render(AiFactsPayload payload) => AiFactsWriter.Render(payload);
 
     private static AiComposition Composition(string name) => new(name);
 
@@ -208,7 +205,7 @@ public class AiFactsWriterTests
         new("2.5.11", "Sample", compositions, diagnostics);
 
     private static List<string> Lines(string text) =>
-        text.Split('\n').Where(i => i.Length > 0).ToList();
+        [.. text.Split('\n').Where(i => i.Length > 0)];
 
     private static class Files
     {

@@ -21,13 +21,13 @@ using System.Text;
 /// <item>a fingerprint that hashes the record lines, the meta line excluded.</item>
 /// </list>
 /// </summary>
-sealed class AiFactsWriter
+static class AiFactsWriter
 {
     private const string GeneratorName = "Pure.DI";
     private const int SchemaVersion = 1;
 
     /// <summary>The text of the facts file, with the fingerprint already in the meta line.</summary>
-    public string Render(AiFactsPayload payload)
+    public static string Render(AiFactsPayload payload)
     {
         var records = Records(payload);
         records.Sort(StringComparer.Ordinal);
@@ -47,12 +47,12 @@ sealed class AiFactsWriter
     /// temporary file is then moved over the target, so a reader never sees half a file and a failed
     /// write leaves the previous facts in place.
     /// </summary>
-    public void Write(string path, string text)
+    public static void Write(string path, string text)
     {
         var directory = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(directory))
         {
-            Directory.CreateDirectory(directory!);
+            Directory.CreateDirectory(directory);
         }
 
         var temporary = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
@@ -91,7 +91,7 @@ sealed class AiFactsWriter
                     {
                         File.Replace(temporary, path, null);
                     }
-                    catch (Exception exception) when (exception is IOException || exception is PlatformNotSupportedException)
+                    catch (Exception exception) when (exception is IOException or PlatformNotSupportedException)
                     {
                         // File.Replace is not available everywhere, and a plain overwrite is enough:
                         // the facts are a report, so a reader that loses the race reads the new file.
@@ -106,7 +106,7 @@ sealed class AiFactsWriter
 
                 return;
             }
-            catch (Exception exception) when (attempt < 5 && (exception is IOException || exception is UnauthorizedAccessException))
+            catch (Exception exception) when (attempt < 5 && exception is IOException or UnauthorizedAccessException)
             {
                 Thread.Sleep(10);
             }
@@ -182,13 +182,15 @@ sealed class AiFactsWriter
         // A diagnostic is reported once for the run rather than once per composition: it describes the
         // project, and repeating it under every composition would multiply one problem into several.
         // It is attributed to the first composition, which is the one the reader shows it under.
-        if (payload.Diagnostics.Count > 0 && payload.Compositions.Count > 0)
+        if (payload.Diagnostics.Count == 0 || payload.Compositions.Count == 0)
         {
-            var composition = payload.Compositions[0];
-            foreach (var diagnostic in payload.Diagnostics)
-            {
-                records.Add(Diagnostic(composition, diagnostic));
-            }
+            return records;
+        }
+
+        var firstComposition = payload.Compositions[0];
+        foreach (var diagnostic in payload.Diagnostics)
+        {
+            records.Add(Diagnostic(firstComposition, diagnostic));
         }
 
         return records;
@@ -338,7 +340,7 @@ sealed class AiFactsWriter
                 || category == UnicodeCategory.OtherNotAssigned
                 || category == UnicodeCategory.LineSeparator
                 || category == UnicodeCategory.ParagraphSeparator
-                || (category == UnicodeCategory.SpaceSeparator && symbol != ' ');
+                || category == UnicodeCategory.SpaceSeparator && symbol != ' ';
 
             // The byte order mark is the one character of the format category that is escaped too:
             // a reader that looks for a mark at the start of the file must not find one mid-line.

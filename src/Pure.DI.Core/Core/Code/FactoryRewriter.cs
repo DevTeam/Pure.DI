@@ -234,51 +234,55 @@ sealed class FactoryRewriter(
     // that C# would evaluate is never dropped, because it can have a side effect, see #205.
     private static bool? GetConstantCondition(ExpressionSyntax expression)
     {
-        switch (expression)
+        while (true)
         {
-            case LiteralExpressionSyntax { RawKind: (int)SyntaxKind.TrueLiteralExpression }:
-                return true;
+            switch (expression)
+            {
+                case LiteralExpressionSyntax { RawKind: (int)SyntaxKind.TrueLiteralExpression }:
+                    return true;
 
-            case LiteralExpressionSyntax { RawKind: (int)SyntaxKind.FalseLiteralExpression }:
-                return false;
+                case LiteralExpressionSyntax { RawKind: (int)SyntaxKind.FalseLiteralExpression }:
+                    return false;
 
-            case ParenthesizedExpressionSyntax parenthesized:
-                return GetConstantCondition(parenthesized.Expression);
+                case ParenthesizedExpressionSyntax parenthesized:
+                    expression = parenthesized.Expression;
+                    continue;
 
-            case PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalNotExpression } notExpression:
-                return GetConstantCondition(notExpression.Operand) switch
-                {
-                    true => false,
-                    false => true,
-                    _ => null
-                };
-
-            case BinaryExpressionSyntax binaryExpression:
-                var left = GetConstantCondition(binaryExpression.Left);
-                var right = GetConstantCondition(binaryExpression.Right);
-                return binaryExpression.Kind() switch
-                {
-                    SyntaxKind.LogicalAndExpression => left switch
+                case PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalNotExpression } notExpression:
+                    return GetConstantCondition(notExpression.Operand) switch
                     {
-                        // The right operand is not evaluated by C# either.
-                        false => false,
-                        true => right,
-                        // The value of the left operand decides whether it is evaluated, so it stays.
+                        true => false,
+                        false => true,
                         _ => null
-                    },
-                    SyntaxKind.LogicalOrExpression => left switch
-                    {
-                        // The right operand is not evaluated by C# either.
-                        true => true,
-                        false => right,
-                        // The value of the left operand decides whether it is evaluated, so it stays.
-                        _ => null
-                    },
-                    _ => null
-                };
+                    };
 
-            default:
-                return null;
+                case BinaryExpressionSyntax binaryExpression:
+                    var left = GetConstantCondition(binaryExpression.Left);
+                    var right = GetConstantCondition(binaryExpression.Right);
+                    return binaryExpression.Kind() switch
+                    {
+                        SyntaxKind.LogicalAndExpression => left switch
+                        {
+                            // The right operand is not evaluated by C# either.
+                            false => false,
+                            true => right,
+                            // The value of the left operand decides whether it is evaluated, so it stays.
+                            _ => null
+                        },
+                        SyntaxKind.LogicalOrExpression => left switch
+                        {
+                            // The right operand is not evaluated by C# either.
+                            true => true,
+                            false => right,
+                            // The value of the left operand decides whether it is evaluated, so it stays.
+                            _ => null
+                        },
+                        _ => null
+                    };
+
+                default:
+                    return null;
+            }
         }
     }
 
@@ -303,8 +307,7 @@ sealed class FactoryRewriter(
                     {
                         // A statement can be removed by the rewrite, for example an if statement
                         // whose condition is a constant after the rewrite of ctx.IsLockRequired, see #205.
-                        var visited = Visit(curStatement) as StatementSyntax;
-                        if (visited is null)
+                        if (Visit(curStatement) is not StatementSyntax visited)
                         {
                             continue;
                         }

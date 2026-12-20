@@ -13,7 +13,7 @@ public class AiAssistFactsTests
     {
         // Given
         var directory = Directory();
-        var source = """
+        const string source = """
                      using Pure.DI;
 
                      namespace Sample
@@ -47,7 +47,7 @@ public class AiAssistFactsTests
     {
         // Given
         var directory = Directory();
-        var source = """
+        const string source = """
                      using Pure.DI;
 
                      namespace Sample
@@ -91,7 +91,7 @@ public class AiAssistFactsTests
         lines[0].ShouldContain("\"setups\":1");
 
         // The rest describe one composition of the sample, and the file is sorted by line.
-        lines.Skip(1).ShouldBe(lines.Skip(1).OrderBy(i => i, StringComparer.Ordinal).ToList());
+        lines.Skip(1).ShouldBe([.. lines.Skip(1).OrderBy(i => i, StringComparer.Ordinal)]);
         lines.ShouldContain(i => i.StartsWith("{\"kind\":\"setup\",\"composition\":\"Sample.Composition\"", StringComparison.Ordinal));
         lines.ShouldContain(i => i.Contains("\"kind\":\"root\"", StringComparison.Ordinal)
                                  && i.Contains("\"name\":\"Root\"", StringComparison.Ordinal)
@@ -113,7 +113,7 @@ public class AiAssistFactsTests
     {
         // Given
         var directory = Directory();
-        var source = """
+        const string source = """
                      using Pure.DI;
 
                      namespace Sample
@@ -175,10 +175,10 @@ public class AiAssistFactsTests
         // Given
         // A file where a directory is expected makes every attempt to create the directory fail.
         var path = Path.Combine(Path.GetTempPath(), "puredi-ai-facts-file-" + Guid.NewGuid().ToString("N")[..8]);
-        File.WriteAllText(path, "not a directory");
+        await File.WriteAllTextAsync(path, "not a directory");
         try
         {
-            var source = """
+            const string source = """
                          using Pure.DI;
 
                          namespace Sample
@@ -224,7 +224,7 @@ public class AiAssistFactsTests
         // A setup with a root that is not exported still describes a composition, so the file reports
         // the composition and the binding it declares.
         var directory = Directory();
-        var setup = """
+        const string setup = """
                     using Pure.DI;
 
                     namespace Sample
@@ -263,7 +263,7 @@ public class AiAssistFactsTests
     {
         // Given
         var directory = Directory();
-        var first = """
+        const string first = """
                     using Pure.DI;
 
                     namespace Sample
@@ -284,7 +284,7 @@ public class AiAssistFactsTests
                         }
                     }
                     """;
-        var second = """
+        const string second = """
                      using Pure.DI;
 
                      namespace Sample
@@ -313,7 +313,7 @@ public class AiAssistFactsTests
 
         // Then
         resultOfSecond.Success.ShouldBeTrue(resultOfSecond);
-        var text = File.ReadAllText(Path.Combine(directory, Const.AiAssistFactsFileName));
+        var text = await File.ReadAllTextAsync(Path.Combine(directory, Const.AiAssistFactsFileName));
         text.ShouldContain("Sample.ISecond");
         text.ShouldNotContain("Sample.IFirst");
     }
@@ -330,8 +330,7 @@ public class AiAssistFactsTests
         Path.Combine(directory, Const.AiAssistFactsFileName);
 
     private static List<string> Lines(string directory) =>
-        File.ReadAllText(Path.Combine(directory, Const.AiAssistFactsFileName))
+        [.. File.ReadAllText(Path.Combine(directory, Const.AiAssistFactsFileName))
             .Split('\n')
-            .Where(i => i.Length > 0)
-            .ToList();
+            .Where(i => i.Length > 0)];
 }

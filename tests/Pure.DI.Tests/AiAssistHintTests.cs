@@ -2,7 +2,6 @@ namespace Pure.DI.Tests;
 
 using Core;
 using Core.Code;
-using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Moq;

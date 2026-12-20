@@ -43,7 +43,7 @@ sealed class CodeGenerator(
             {
                 // The facts report the diagnostics of the compositions they describe, so the collector
                 // listens during the run and the file is written once the run is over.
-                using var aiFactsObserverToken = observersRegistry.Register<LogEntry>(_aiFacts);
+                using var aiFactsObserverToken = observersRegistry.Register(_aiFacts);
                 exceptionHandler.SafeRun(updates, ProcessUpdates);
             }
             finally
