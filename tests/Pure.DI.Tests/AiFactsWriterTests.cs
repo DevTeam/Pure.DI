@@ -1,6 +1,6 @@
 namespace Pure.DI.Tests;
 
-using AI.Assist.Abstractions;
+using AI.Assist.Common;
 using Core;
 using Core.AiAssist;
 

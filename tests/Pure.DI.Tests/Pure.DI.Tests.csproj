@@ -11,7 +11,8 @@
 
     <ItemGroup>
         <ProjectReference Include="..\..\src\Pure.DI.Core\Pure.DI.Core.csproj"/>
-        <PackageReference Include="AI.Assist.Abstractions" Version="1.0.0"/>
+        <PackageReference Include="AI.Assist.Abstractions" Version="1.0.0-beta01"/>
+        <PackageReference Include="AI.Assist.Common" Version="1.0.0-beta01"/>
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
         <PackageReference Include="Shouldly" Version="4.3.0"/>
         <PackageReference Include="Moq" Version="4.21.0" />
