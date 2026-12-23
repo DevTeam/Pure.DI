@@ -152,9 +152,11 @@ public class AiAssistHintTests
     public void ShouldUseAnAbsoluteIntermediatePathAsIs()
     {
         // Given
+        // A rooted path with a leading separator is rooted on Windows and on Unix alike, while a drive
+        // letter like d:/ is rooted only on Windows and would make the test fail on a Linux runner.
         var options = Options(
             (Const.ProjectDirProperty, "d:/repo/src/App/"),
-            (Const.IntermediateOutputPathProperty, "d:/build/artifacts/obj/App/"),
+            (Const.IntermediateOutputPathProperty, "/build/artifacts/obj/App/"),
             (Const.ProjectNameProperty, "App"));
 
         // When
@@ -162,7 +164,7 @@ public class AiAssistHintTests
 
         // Then
         isSet.ShouldBeTrue();
-        path.Replace('\\', '/').ShouldBe("d:/build/artifacts/obj/App/ai/App/di.ndjson");
+        path.Replace('\\', '/').ShouldBe("/build/artifacts/obj/App/ai/App/di.ndjson");
     }
 
     [Theory]
