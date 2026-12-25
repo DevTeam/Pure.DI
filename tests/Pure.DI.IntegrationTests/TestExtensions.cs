@@ -148,16 +148,14 @@ public static partial class TestExtensions
             : parseOptions.WithPreprocessorSymbols(runOptions.PreprocessorSymbols);
 
         var generator = new Generator();
-        var generatedApiSources = generator.Api.ToArray();
         var compilation = CreateCompilation()
             .WithOptions(new CSharpCompilationOptions(OutputKind.ConsoleApplication).WithNullableContextOptions(runOptions.NullableContextOptions))
-            .AddSyntaxTrees(generatedApiSources.Select(api => CSharpSyntaxTree.ParseText(api.SourceText, parseOptions)))
+            .AddSyntaxTrees(GetApiSyntaxTrees(parseOptions, runOptions))
             .AddSyntaxTrees(sourceList.Select(source => CSharpSyntaxTree.ParseText(source, parseOptions)));
         if (!runOptions.MetadataReferences.IsDefaultOrEmpty)
         {
             compilation = compilation.AddReferences(runOptions.MetadataReferences);
         }
-        // .Check(stdOut, options);
 
         var globalOptionsMap = new Dictionary<string, string>
         {
@@ -219,24 +217,28 @@ public static partial class TestExtensions
         compilation = compilation.AddSyntaxTrees(generatedTrees);
 
         DumpGeneratedCode(sourceList, runOptions, generatedSources);
-        generatedSources.AddRange(generatedApiSources);
+        // Some tests check the API sources as a part of the generated code, so the generated code of a test
+        // includes them, as it did before the API sources were cached.
+        generatedSources.AddRange(ApiSources.Value);
         var generatedCode = string.Join(Environment.NewLine, generatedSources.Select(i => i.SourceText));
 
-        compilation.Check(stdOut, options);
+        // Emit checks the compilation itself and reports the same errors and warnings as GetDiagnostics,
+        // so the compilation is checked once instead of twice.
+        using var assemblyStream = new MemoryStream();
+        var emitResult = compilation.Emit(assemblyStream);
+        var diagnostics = emitResult.Diagnostics
+            .Where(diagnostic => diagnostic.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)
+            .ToList();
+        AddDiagnostics(stdOut, diagnostics, compilation);
         if (options?.CheckCompilationErrors ?? true)
         {
+            Assert.True(diagnostics.Count == 0, string.Join(Environment.NewLine, stdOut));
             var duplicates = DuplicateLocalFunctions.Find(compilation, generatedTrees);
             Assert.True(duplicates.Count == 0, $"The same local functions are declared more than once:{Environment.NewLine}{string.Join(Environment.NewLine, duplicates)}{Environment.NewLine}{generatedCode}");
+            Assert.True(emitResult.Success);
         }
 
-        using var assemblyStream = new MemoryStream();
-        var result = compilation.Emit(assemblyStream);
-        if (options?.CheckCompilationErrors ?? true)
-        {
-            Assert.True(result.Success);
-        }
-
-        if (!result.Success)
+        if (!emitResult.Success)
         {
             return Task.FromResult(new Result(
                 false,
@@ -371,6 +373,24 @@ public static partial class TestExtensions
             .Create("Sample")
             .AddReferences(References.Value);
 
+    // The API sources of the generator do not depend on a test, so they are read once, and their syntax
+    // trees are parsed once for each parse options: a test only compiles them again. The trees are immutable,
+    // so several compilations can share them, as they share the metadata references.
+    private static readonly Lazy<Source[]> ApiSources = new(() => new Generator().Api.ToArray());
+
+    private static readonly ConcurrentDictionary<string, SyntaxTree[]> ApiSyntaxTrees = new();
+
+    private static SyntaxTree[] GetApiSyntaxTrees(CSharpParseOptions parseOptions, Options options)
+    {
+        var symbols = options.PreprocessorSymbols.IsDefaultOrEmpty
+            ? "NET,NET6_0_OR_GREATER,NET5_0_OR_GREATER"
+            : string.Join(",", options.PreprocessorSymbols);
+        var key = $"{parseOptions.LanguageVersion};{symbols}";
+        return ApiSyntaxTrees.GetOrAdd(
+            key,
+            _ => ApiSources.Value.Select(api => CSharpSyntaxTree.ParseText(api.SourceText, parseOptions)).ToArray());
+    }
+
     // Shared by all tests: Roslyn reads and binds the metadata of a reference once per reference instance.
     internal static readonly Lazy<MetadataReference[]> References = new(() =>
             [
@@ -392,17 +412,11 @@ public static partial class TestExtensions
                 MetadataReference.CreateFromFile(typeof(INotifyPropertyChanged).Assembly.Location)
             ]);
 
-    private static CSharpCompilation Check(this CSharpCompilation compilation, List<string> output, Options? options)
+    private static void AddDiagnostics(List<string> output, IReadOnlyCollection<Diagnostic> diagnostics, CSharpCompilation compilation)
     {
-        var diagnostics = (
-            from diagnostic in compilation.GetDiagnostics()
-            where diagnostic.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning
-            select diagnostic)
-            .ToList();
-
         if (diagnostics.Count == 0)
         {
-            return compilation;
+            return;
         }
 
         output.Add($"Language version is {compilation.LanguageVersion}");
@@ -421,14 +435,6 @@ public static partial class TestExtensions
             output.AddRange(AddLineNumbers(sourceCode));
             output.Add(Environment.NewLine);
         }
-
-        if (!(options?.CheckCompilationErrors ?? true))
-        {
-            return compilation;
-        }
-
-        Assert.True(diagnostics.Count == 0, string.Join(Environment.NewLine, output));
-        return compilation;
     }
 
     public static string GetSource(this Location? location)
