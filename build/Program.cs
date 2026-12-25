@@ -1,4 +1,4 @@
-﻿using Build.Core;
+using Build.Core;
 using Build.Core.Targets;
 
 DI.Setup(nameof(Composition))
@@ -31,6 +31,7 @@ DI.Setup(nameof(Composition))
         PublishBlazorTarget,
         PerformanceTestsTarget,
         CodeGenerationPerformanceTarget,
-        AgentToolTarget>(Tag.Type);
+        AgentToolTarget,
+        AgentGuidanceTarget>(Tag.Type);
 
 return await new Composition().Root.RunAsync(CancellationToken.None);

@@ -11,6 +11,7 @@ class TemplateTarget(
     Settings settings,
     Commands commands,
     Env env,
+    AgentGuidanceCheck agentGuidanceCheck,
     ITeamCityArtifactsWriter artifactsWriter)
     : IInitializable, ITarget<Package>
 {
@@ -32,7 +33,7 @@ class TemplateTarget(
             Path.Combine(templatesPath, "Pure.DI.Template.ClassLibrary"),
             Path.Combine(templatesPath, "Pure.DI.Template.ConsoleApp")
         ];
-        EnsureAgentGuidanceIsCurrent(templateProjects);
+        agentGuidanceCheck.EnsureSynchronized();
 
         var jsonConfigPath = Path.Combine(".template.config", "template.json");
         var jsonConfigs = templateProjects.Select(templateProjectPath => Path.Combine(templateProjectPath, jsonConfigPath)).ToList();
@@ -83,29 +84,6 @@ class TemplateTarget(
         finally
         {
             await RestoreJsonFilesAsync(originalJsonConfigs, cancellationToken);
-        }
-    }
-
-    private static void EnsureAgentGuidanceIsCurrent(IEnumerable<string> templateProjects)
-    {
-        var contextRoot = Path.GetFullPath("agent-context");
-        var sourceFiles = Directory.EnumerateFiles(contextRoot, "*", SearchOption.AllDirectories).ToArray();
-        foreach (var template in templateProjects)
-        foreach (var source in sourceFiles)
-        {
-            var relative = Path.GetRelativePath(contextRoot, source);
-            var targets = relative.StartsWith($"skills{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
-                ? new[]
-                {
-                    Path.Combine(template, ".agents", relative),
-                    Path.Combine(template, ".claude", relative)
-                }
-                : new[] { Path.Combine(template, relative) };
-            foreach (var target in targets)
-            {
-                if (File.Exists(target) && File.ReadAllBytes(source).AsSpan().SequenceEqual(File.ReadAllBytes(target))) continue;
-                throw new InvalidOperationException($"Agent guidance is out of sync: {target}. Copy it from {source}.");
-            }
         }
     }
 

@@ -3,7 +3,7 @@ namespace Pure.DI.Core;
 sealed class GeneratorDiagnostic(SourceProductionContext sourceProductionContext, ImmutableArray<SyntaxTree> setupTrees)
     : IGeneratorDiagnostic
 {
-    // Whether a diagnostic refers to a file without setups, see CompilationSnapshotComparer.
+    // Whether a diagnostic refers to a file without setups, see CompilationSnapshot.HasDiagnosticsOutsideSetups.
     public bool HasDiagnosticsOutsideSetups { get; private set; }
 
     public void ReportDiagnostic(Diagnostic diagnostic)

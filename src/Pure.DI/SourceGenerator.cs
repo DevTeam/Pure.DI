@@ -43,12 +43,10 @@ public class SourceGenerator : IIncrementalGenerator
             .WithTrackingName(CompilationSnapshotStep);
 
         context.RegisterSourceOutput(snapshots, (sourceProductionContext, snapshot) => {
-            var hasDiagnosticsOutsideSetups = generator.Generate(
+            snapshot.HasDiagnosticsOutsideSetups = generator.Generate(
                 snapshot,
                 sourceProductionContext,
                 sourceProductionContext.CancellationToken);
-
-            snapshotComparer.OnGenerated(hasDiagnosticsOutsideSetups);
         });
 
         // Each annotated class is generated separately, and its sources are added again only when they change.

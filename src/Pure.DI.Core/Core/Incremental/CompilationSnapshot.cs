@@ -15,6 +15,7 @@ using Core.Incremental;
 public sealed class CompilationSnapshot
 {
     private readonly ulong _fingerprint;
+    private volatile bool _hasDiagnosticsOutsideSetups;
 
     private CompilationSnapshot(
         Compilation compilation,
@@ -38,6 +39,16 @@ public sealed class CompilationSnapshot
 
     // The syntax trees that contain a setup, all other trees have no metadata for the generation.
     public ImmutableArray<SyntaxTree> SetupTrees { get; }
+
+    // Whether the generation of this snapshot reported a diagnostic in a file without a setup.
+    // The output step sets it after the generation. A diagnostic refers to a position in a file,
+    // and the position can change with any edit of that file, so the next snapshot must not be
+    // considered equal to this one while the value is true.
+    public bool HasDiagnosticsOutsideSetups
+    {
+        get => _hasDiagnosticsOutsideSetups;
+        set => _hasDiagnosticsOutsideSetups = value;
+    }
 
     public static CompilationSnapshot Create(
         Compilation compilation,
@@ -98,20 +109,18 @@ public sealed class CompilationSnapshot
 
         public int GetHashCode(MetadataReference obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
+
+    internal int InputsHashCode => _fingerprint.GetHashCode();
 }
 
 /// <summary>
 /// Compares compilation snapshots to skip the code generation that cannot change the code.
 /// It never skips it after a generation that reported a diagnostic outside the setups:
 /// a diagnostic refers to a position in a file, and the position can change with any edit of that file.
+/// The comparer keeps no state: the outcome of the generation is a part of the snapshot it was reported for.
 /// </summary>
 public sealed class CompilationSnapshotComparer : IEqualityComparer<CompilationSnapshot>
 {
-    private volatile bool _hasDiagnosticsOutsideSetups = true;
-
-    public void OnGenerated(bool hasDiagnosticsOutsideSetups) =>
-        _hasDiagnosticsOutsideSetups = hasDiagnosticsOutsideSetups;
-
     public bool Equals(CompilationSnapshot? x, CompilationSnapshot? y)
     {
         if (ReferenceEquals(x, y))
@@ -119,13 +128,16 @@ public sealed class CompilationSnapshotComparer : IEqualityComparer<CompilationS
             return true;
         }
 
-        if (x is null || y is null || _hasDiagnosticsOutsideSetups)
+        if (x is null || y is null)
         {
             return false;
         }
 
-        return x.HasSameInputs(y);
+        return !x.HasDiagnosticsOutsideSetups
+            && !y.HasDiagnosticsOutsideSetups
+            && x.HasSameInputs(y);
     }
 
-    public int GetHashCode(CompilationSnapshot obj) => 0;
+    // The fingerprint is immutable, so the hash stays the same when the outcome of the generation is recorded.
+    public int GetHashCode(CompilationSnapshot obj) => obj.InputsHashCode;
 }

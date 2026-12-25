@@ -14,6 +14,7 @@ class CompatibilityCheckTarget(
     Commands commands,
     Env env,
     INuGet nuGet,
+    AgentGuidanceCheck agentGuidanceCheck,
     [Tag(typeof(GeneratorTarget))] ITarget<Package> generatorTarget,
     [Tag(typeof(LibrariesTarget))] ITarget<IReadOnlyCollection<Library>> librariesTarget)
     : IInitializable, ITarget<IReadOnlyCollection<Package>>
@@ -24,6 +25,7 @@ class CompatibilityCheckTarget(
     [SuppressMessage("Performance", "CA1861:Avoid constant arrays as arguments")]
     public async Task<IReadOnlyCollection<Package>> RunAsync(CancellationToken cancellationToken)
     {
+        agentGuidanceCheck.EnsureSynchronized();
         var generatorPackage = await generatorTarget.RunAsync(cancellationToken);
         var libraries = await librariesTarget.RunAsync(cancellationToken);
 

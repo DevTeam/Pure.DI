@@ -415,21 +415,21 @@ example scenarios. IDs and anchors are stable; message text is localized.
 - Description: GenerateInterface is applied to a non-public element.
 - Problem: `[GenerateInterface]` was placed on a non-public method/property/event.
 - Fix: Make the element `public` or remove the attribute from that element.
-- See: [generate-interface](readme/generate-interface.md).
+- See: [generate-an-interface-from-a-class](readme/generate-an-interface-from-a-class.md), [ignore-members-in-the-generated-interface](readme/ignore-members-in-the-generated-interface.md).
 - Examples: `[GenerateInterface]` on `private` or `internal` property.
 
 ### DIW009
 - Description: GenerateInterface is applied to a static element.
 - Problem: `[GenerateInterface]` was placed on a `static` method/property/event.
 - Fix: Move the contract element to an instance member or remove the attribute.
-- See: [generate-interface](readme/generate-interface.md).
+- See: [generate-an-interface-from-a-class](readme/generate-an-interface-from-a-class.md).
 - Examples: `[GenerateInterface]` on `public static` method.
 
 ### DIW010
 - Description: Selective interface generation produced an empty interface.
 - Problem: Selective mode was enabled for an interface, but no eligible elements remained after filtering.
 - Fix: Mark at least one `public` instance element for that interface, or remove selective member annotations.
-- See: [generate-interface](readme/generate-interface.md).
+- See: [control-generated-interfaces-by-members](readme/control-generated-interfaces-by-members.md), [ignore-members-in-the-generated-interface](readme/ignore-members-in-the-generated-interface.md).
 - Examples: All selected elements are `IgnoreInterface`, non-public, or static.
 
 ### DIW011
