@@ -8,10 +8,16 @@ using Core;
 /// Checks that the diagnostics reference in DIAGNOSTICS.md stays consistent with the diagnostic IDs
 /// declared in LogId and that every readme page it links to exists.
 /// </summary>
-public class DiagnosticsReferenceTests
+public partial class DiagnosticsReferenceTests
 {
-    private static readonly Regex DiagnosticHeadingRegex = new(@"^###\s+(DI[EWI]\d{3})\s*$", RegexOptions.Multiline | RegexOptions.Compiled);
-    private static readonly Regex LinkRegex = new(@"\]\(([^)]+)\)", RegexOptions.Compiled);
+    private static readonly Regex DiagnosticHeadingRegex = DiagnosticHeading();
+    private static readonly Regex LinkRegex = Link();
+
+    [GeneratedRegex(@"^###\s+(DI[EWI]\d{3})\s*$", RegexOptions.Multiline)]
+    private static partial Regex DiagnosticHeading();
+
+    [GeneratedRegex(@"\]\(([^)]+)\)")]
+    private static partial Regex Link();
 
     [Fact]
     public void ShouldDocumentEveryDiagnosticId()

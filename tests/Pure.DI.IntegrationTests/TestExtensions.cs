@@ -412,7 +412,7 @@ public static partial class TestExtensions
                 MetadataReference.CreateFromFile(typeof(INotifyPropertyChanged).Assembly.Location)
             ]);
 
-    private static void AddDiagnostics(List<string> output, IReadOnlyCollection<Diagnostic> diagnostics, CSharpCompilation compilation)
+    private static void AddDiagnostics(List<string> output, List<Diagnostic> diagnostics, CSharpCompilation compilation)
     {
         if (diagnostics.Count == 0)
         {

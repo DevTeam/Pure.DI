@@ -7,7 +7,7 @@ namespace Build.Core;
 /// </summary>
 class AgentGuidanceCheck(Env env)
 {
-    public const string ContextDirectoryName = "agent-context";
+    private const string ContextDirectoryName = "agent-context";
 
     private const string SkillsDirectoryName = "skills";
 
@@ -39,7 +39,7 @@ class AgentGuidanceCheck(Env env)
     // so that a single run reports all files that have to be updated. Files in the template skill
     // directories that are absent in the reference are reported as warnings, because templates may
     // carry additional files of their own.
-    public IReadOnlyList<string> FindMismatches(IList<string>? warnings = null)
+    private List<string> FindMismatches(IList<string>? warnings = null)
     {
         var solutionDirectory = env.GetPath(PathType.SolutionDirectory);
         var contextRoot = Path.Combine(solutionDirectory, ContextDirectoryName);
